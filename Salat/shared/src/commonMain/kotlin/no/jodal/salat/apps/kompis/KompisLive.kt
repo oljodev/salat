@@ -11,7 +11,7 @@ import no.jodal.salat.apps.kompis.ui.LiveStatus
 import no.jodal.salat.apps.kompis.ui.LiveUiState
 
 /** Modellen Kompis bruker. */
-const val LiveModel = "gemini-3.8-live"
+const val LiveModel = "gemini-4-live"
 
 /** Det Swift trenger for å starte en samtale. Sendes som JSON. */
 @Serializable
