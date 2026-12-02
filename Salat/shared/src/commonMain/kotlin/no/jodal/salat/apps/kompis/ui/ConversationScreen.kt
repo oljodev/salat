@@ -174,7 +174,7 @@ fun ConversationScreen(
                         )
                     }
                 }
-                items(conversation.messages) { if (it.card != null) ToolCardView(it.card, dark = false) else ChatMessage(it.role, it.text, dark = false, info = it.info) }
+                items(conversation.messages) { if (it.card != null) ToolCardView(it.card, dark = false) else MessageWithSearch(it, dark = false) }
             }
         }
 

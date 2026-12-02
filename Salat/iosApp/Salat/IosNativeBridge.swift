@@ -76,6 +76,10 @@ final class IosNativeBridge: NSObject, NativeBridge {
         LiveSession.shared.sendToolResults(resultsJson: resultsJson)
     }
 
+    func disableLiveSearch() {
+        LiveSession.shared.disableSearch()
+    }
+
     func kompisSttOpen(listener: SttListener) {
         EkkoAudio.shared.pauseForOtherAudio()
         SttRecorder.shared.open(listener: listener)

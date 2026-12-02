@@ -68,6 +68,8 @@ private object PreviewBridge : NativeBridge {
 
     override fun sendLiveToolResults(resultsJson: String) = Unit
 
+    override fun disableLiveSearch() = Unit
+
     // Kompis: later som opptaket ble til tekst etter et lite øyeblikk.
 
     private var sttListener: SttListener? = null

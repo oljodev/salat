@@ -22,6 +22,8 @@ I Kompis kan du holde inne på en melding og velge **Vis meldingsinfo**. Nye sva
 
 Både Gemini Live og OpenRouter kan styre Rise: be Kompis om å liste, lage, endre, skru av eller slette alarmer. Kompis skal be om et muntlig ja før den sletter noe.
 
+Gemini Live kan også søke med Google. Kildene og søkeforslagene fra Google vises under svaret så lenge appen er åpen, men lagres ikke, på grunn av vilkårene til Google. Google gir 5000 gratis søk i måneden på betalt nivå, delt mellom alt som bruker kontoen. Kompis teller sine egne søk og slår av nettsøk ved 4000. Nettsøk kan slås av i innstillingene.
+
 Søkefeltet over samtalehistorikken søker i både titler og meldinger. Trykk på stjernen i listen eller inne i en samtale for å legge den til i favoritter. Favorittene ligger øverst og filtreres også når du søker.
 
 Maskoten hilser når du åpner Kompis og når samtalen kobles til, viser tenkeprikker mens den tenker og hviler når mikrofonen er av. Trykk på figuren for små reaksjoner med sprett, hjerte og glimt. Bevegelsene bruker de eksisterende figurene; ansiktene er uendret.

@@ -1,6 +1,8 @@
 import AVFoundation
 import Foundation
 import Shared
+// Søkeforslagene i Kotlin bruker WKWebView, og importen sørger for at WebKit lenkes inn.
+import WebKit
 
 /// En samtale med Gemini Live: mikrofonen strømmes til Gemini, og svaret spilles av.
 ///
@@ -17,6 +19,8 @@ final class LiveSession {
         var history: [Turn]
         /// Verktøyene, som en JSON-liste av `functionDeclarations`.
         let tools: String
+        /// Instruksjonen om nettsøk, eller `nil` når Gemini ikke skal kunne søke.
+        var searchInstruction: String?
 
         struct Turn: Decodable {
             let role: String
@@ -26,6 +30,7 @@ final class LiveSession {
         /// Instruksjonene, med samtalen så langt til slutt. Gemini får tidligere meldinger her i
         /// stedet for som egne meldinger, for da tror den at det er dens tur til å svare.
         var instructionWithHistory: String {
+            let systemInstruction = [self.systemInstruction, searchInstruction].compactMap { $0 }.joined(separator: "\n\n")
             guard !history.isEmpty else { return systemInstruction }
             let transcript = history
                 .map { "\($0.role == "user" ? "Brukeren" : "Du"): \($0.text)" }
@@ -613,8 +618,15 @@ final class LiveSession {
             ],
             "sessionResumption": resumptionHandle.map { ["handle": $0] } ?? [String: Any](),
         ]
-        if let tools = try? JSONSerialization.jsonObject(with: Data(config.tools.utf8)) as? [[String: Any]], !tools.isEmpty {
-            setup["tools"] = [["functionDeclarations": tools]]
+        var tools: [[String: Any]] = []
+        if let functions = try? JSONSerialization.jsonObject(with: Data(config.tools.utf8)) as? [[String: Any]], !functions.isEmpty {
+            tools.append(["functionDeclarations": functions])
+        }
+        if config.searchInstruction != nil {
+            tools.append(["googleSearch": [String: Any]()])
+        }
+        if !tools.isEmpty {
+            setup["tools"] = tools
         }
         send(["setup": setup])
         receive(on: socket, connection: current)
@@ -710,6 +722,10 @@ final class LiveSession {
                 }
             }
         }
+        if let metadata = content["groundingMetadata"] as? [String: Any], !metadata.isEmpty, let text = jsonText(metadata) {
+            note("søkte på nettet")
+            listener?.onSearch(metadataJson: text)
+        }
         if content["turnComplete"] as? Bool == true {
             note("Kompis svarte")
             listener?.onTurnComplete()
@@ -725,6 +741,11 @@ final class LiveSession {
     }
 
     // MARK: - Verktøy
+
+    /// Gjelder fra neste tilkobling, som kommer etter noen få turer.
+    func disableSearch() {
+        config?.searchInstruction = nil
+    }
 
     private func handleToolCalls(_ calls: [[String: Any]]) {
         guard let text = jsonText(calls) else { return }

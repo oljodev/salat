@@ -50,6 +50,8 @@ data class LiveConfig(
     val history: List<HistoryTurn>,
     /** Verktøyene Gemini kan bruke, som `functionDeclarations` i JSON. */
     val tools: String = "[]",
+    /** Instruksjonen om nettsøk. `null` når Gemini ikke skal kunne søke. */
+    val searchInstruction: String? = null,
 )
 
 @Serializable
@@ -140,6 +142,7 @@ class KompisLive private constructor(private val store: KompisStore, private val
             systemInstruction = systemInstruction(store.data.settings.personality, tools.all),
             history = history(conversation.messages),
             tools = liveDeclarations(tools.all).toString(),
+            searchInstruction = SearchInstruction.takeIf { store.canSearch },
         )
         // En ny samtale lagres først når noe er sagt, så tomme samtaler ikke blir liggende.
         if (continuing != null) save(conversation)
@@ -279,6 +282,30 @@ class KompisLive private constructor(private val store: KompisStore, private val
         ToolResult(e.message ?: "Verktøyet feilet.", isError = true)
     }
 
+    override fun onSearch(metadataJson: String) {
+        if (!isActive || pipeline != null) return
+        val found = SearchResult.parse(metadataJson) ?: return
+        // Kommer resultatet etter at svaret er ferdig, hører det til det siste svaret.
+        val late = state.messages.lastOrNull()
+            ?.takeIf { state.userDraft == null && state.kompisDraft == null && it.role == Role.Kompis && it.card == null }
+        val before = (if (late != null) late.search else state.search) ?: SearchResult()
+        val merged = before + found
+        // Hvert ulike søk teller hos Google, også når ett spørsmål gir flere.
+        val searches = merged.queries.size - before.queries.size
+        if (searches > 0) {
+            store.countSearches(searches)
+            if (!store.canSearch) bridge.disableLiveSearch()
+        }
+        if (late == null) {
+            state = state.copy(search = merged)
+            return
+        }
+        val updated = late.copy(search = merged)
+        state = state.copy(messages = state.messages.dropLast(1) + updated)
+        val conversation = conversationId?.let(store::conversation) ?: return
+        save(conversation.copy(messages = conversation.messages.map { if (it == late) updated else it }))
+    }
+
     override fun onToolCallsCancelled(idsJson: String) {
         runCatching { json.parseToJsonElement(idsJson).jsonArray.forEach { cancelledCalls += it.jsonPrimitive.content } }
     }
@@ -327,7 +354,7 @@ class KompisLive private constructor(private val store: KompisStore, private val
     private fun finishTurn() {
         state.userDraft?.let { addMessage(Role.User, it) }
         state.kompisDraft?.let { addMessage(Role.Kompis, it) }
-        state = state.copy(userDraft = null, kompisDraft = null)
+        state = state.copy(userDraft = null, kompisDraft = null, search = null)
         messageInfo = null
     }
 
@@ -343,7 +370,7 @@ class KompisLive private constructor(private val store: KompisStore, private val
                 null
             }
         } else null
-        val message = Message(role, trimmed, store.nowMillis(), info)
+        val message = Message(role, trimmed, store.nowMillis(), info, search = if (role == Role.Kompis) state.search else null)
         state = state.copy(messages = state.messages + message)
         val id = conversationId ?: return
         val existing = store.conversation(id)
@@ -406,6 +433,12 @@ class KompisLive private constructor(private val store: KompisStore, private val
             if (tools.isEmpty()) return who + "\n\n" + Rules
             return who + "\n\n" + Rules + "\n\n" + ToolRules + "\n" + tools.joinToString("\n") { "- ${it.name}: ${it.promptHint}" }
         }
+
+        internal val SearchInstruction = """
+            Nettsøk:
+            - Du kan søke med Google. Søk bare når svaret krever ferske opplysninger, som nyheter, vær, priser og åpningstider, eller når brukeren ber om det. Svar ellers uten å søke.
+            - Svar kort med det viktigste, og nevn gjerne hvem som er kilden. Les aldri opp nettadresser.
+        """.trimIndent()
 
         private val ToolRules = """
             Verktøy:

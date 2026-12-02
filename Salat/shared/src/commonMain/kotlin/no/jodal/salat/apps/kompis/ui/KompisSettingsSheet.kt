@@ -74,10 +74,12 @@ import no.jodal.salat.apps.kompis.DefaultPersonality
 import no.jodal.salat.apps.kompis.KompisEngine
 import no.jodal.salat.apps.kompis.KompisStore
 import no.jodal.salat.apps.kompis.KompisVoice
+import no.jodal.salat.apps.kompis.SearchUsage
 import no.jodal.salat.apps.kompis.parsePriceLimit
 import no.jodal.salat.apps.kompis.validPriceLimit
 import no.jodal.salat.apps.rise.ui.SectionDivider
 import no.jodal.salat.apps.rise.ui.SettingsSection
+import no.jodal.salat.apps.rise.ui.SwitchRow
 import no.jodal.salat.ui.pressable
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -171,6 +173,13 @@ fun KompisSettingsContent(store: KompisStore, onClose: (save: () -> Unit) -> Uni
                     when (shown) {
                         KompisEngine.GeminiLive -> {
                             KeySection("Gemini-nøkkel", apiKey, "https://aistudio.google.com/apikey") { apiKey = it }
+                            SettingsSection("Nettsøk") {
+                                SwitchRow(
+                                    "Søk med Google",
+                                    "${store.searchesThisMonth} av ${SearchUsage.MonthlyLimit} søk brukt i Kompis denne måneden. Søk slås av når grensen er nådd.",
+                                    draft.webSearch,
+                                ) { draft = draft.copy(webSearch = it) }
+                            }
                             SettingsSection("Stemme") {
                                 KompisVoice.entries.forEachIndexed { index, voice ->
                                     if (index > 0) SectionDivider()

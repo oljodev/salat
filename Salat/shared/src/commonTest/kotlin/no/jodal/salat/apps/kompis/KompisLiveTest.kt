@@ -78,6 +78,51 @@ class KompisLiveTest {
         bridge.startedWith = null
         bridge.liveToolResults.clear()
         bridge.answersRise = true
+        bridge.liveSearchDisabled = false
+    }
+
+    private val grounding = """{"webSearchQueries":["vær oslo","vær oslo",""],"groundingChunks":[{"web":{"uri":"https://example.com/a","title":"yr.no"}},{"web":{"uri":"javascript:x","title":"nei"}}],"searchEntryPoint":{"renderedContent":"<div>forslag</div>"}}"""
+
+    @Test
+    fun searchResultsAreShownWithTheAnswerButNotSaved() {
+        live.start(continuing = null)
+        assertNotNull(Json.decodeFromString(LiveConfig.serializer(), bridge.startedWith!!).searchInstruction)
+        live.onUserText("Hvordan blir været?")
+        live.onKompisText("Det blir sol.")
+        live.onSearch(grounding)
+        live.onSearch(grounding)
+        assertEquals(1, store.searchesThisMonth, "det samme søket telles én gang")
+        live.onTurnComplete()
+        live.onSearch(grounding)
+        assertEquals(1, store.searchesThisMonth, "også når det kommer igjen etter svaret")
+
+        val answer = store.data.conversations.single().messages.last()
+        assertEquals(listOf(SearchSource("yr.no", "https://example.com/a")), answer.search?.sources)
+        assertEquals("<div>forslag</div>", answer.search?.suggestionsHtml)
+        assertNull(live.state.search)
+        val saved = Json.encodeToString(KompisData.serializer(), store.data)
+        assertFalse("example.com" in saved || "forslag" in saved)
+        assertTrue("Det blir sol." in saved)
+    }
+
+    @Test
+    fun searchStopsAtTheMonthlyLimit() {
+        store.countSearches(SearchUsage.MonthlyLimit - 1)
+        live.start(continuing = null)
+        live.onUserText("Nyheter?")
+        live.onSearch(grounding)
+        assertTrue(bridge.liveSearchDisabled)
+        live.end()
+        live.start(continuing = null)
+        assertNull(Json.decodeFromString(LiveConfig.serializer(), bridge.startedWith!!).searchInstruction)
+        assertEquals(0, store.data.searchUsage.countIn("2000-01"), "en ny måned starter på null")
+    }
+
+    @Test
+    fun searchCanBeTurnedOff() {
+        store.update { it.copy(settings = it.settings.copy(webSearch = false)) }
+        live.start(continuing = null)
+        assertNull(Json.decodeFromString(LiveConfig.serializer(), bridge.startedWith!!).searchInstruction)
     }
 
     @Test

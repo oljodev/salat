@@ -2,12 +2,14 @@ package no.jodal.salat.apps.kompis
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** Alt Kompis lagrer, bortsett fra API-nøkkelen, som ligger i nøkkelringen. */
 @Serializable
 data class KompisData(
     val conversations: List<Conversation> = emptyList(),
     val settings: KompisSettings = KompisSettings(),
+    val searchUsage: SearchUsage = SearchUsage(),
 )
 
 @Serializable
@@ -31,6 +33,8 @@ data class Message(
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,
     val card: no.jodal.salat.apps.kompis.tools.ToolCard? = null,
+    /** Lagres ikke, se [SearchResult]. */
+    @Transient val search: SearchResult? = null,
 )
 
 /** Målingene til akkurat dette svaret, lagret sammen med meldingen. */
@@ -93,6 +97,8 @@ data class KompisSettings(
     val ttsCallAudio: Boolean = true,
     /** Håndfri samtale: Kompis hører selv når du snakker, uten knapp. Gjelder OpenRouter. */
     val handsFree: Boolean = false,
+    /** Gemini Live kan søke med Google. */
+    val webSearch: Boolean = true,
 )
 
 const val DefaultPersonality =

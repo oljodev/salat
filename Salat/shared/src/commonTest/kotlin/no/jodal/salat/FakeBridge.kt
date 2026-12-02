@@ -6,6 +6,7 @@ internal object FakeBridge : NativeBridge {
     var startedWith: String? = null
     var rolledWith: String? = null
     val liveToolResults = mutableListOf<String>()
+    var liveSearchDisabled = false
 
     /** Om [applyRiseSchedule] svarer med en gang, eller aldri. */
     var answersRise = false
@@ -58,6 +59,9 @@ internal object FakeBridge : NativeBridge {
     }
     override fun sendLiveToolResults(resultsJson: String) {
         liveToolResults += resultsJson
+    }
+    override fun disableLiveSearch() {
+        liveSearchDisabled = true
     }
     override fun kompisSttOpen(listener: SttListener) {
         sttListener = listener

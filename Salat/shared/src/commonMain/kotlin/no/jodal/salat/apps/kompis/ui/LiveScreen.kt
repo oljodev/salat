@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import no.jodal.salat.apps.kompis.Message
 import no.jodal.salat.apps.kompis.Role
+import no.jodal.salat.apps.kompis.SearchResult
 import no.jodal.salat.apps.kompis.formatTimer
 
 /** Hvor samtalen er akkurat nå. */
@@ -95,6 +96,8 @@ data class LiveUiState(
     val handsFree: Boolean = false,
     /** Hvor raskt forrige tur gikk, når samtalen går gjennom OpenRouter. */
     val timings: TurnTimings? = null,
+    /** Det Gemini har funnet med Google for svaret som er på vei. */
+    val search: SearchResult? = null,
 )
 
 private val White = Color.White
@@ -260,6 +263,8 @@ private fun Captions(state: LiveUiState) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 560.dp),
         )
+        val search = state.search ?: state.messages.lastOrNull { it.role == Role.Kompis }?.search.takeIf { state.kompisDraft == null }
+        if (search != null && state.message == null && !userIsTalking && !recordingNow) SearchResultView(search, dark = true)
         if (userIsTalking && state.message == null) {
             Text("Du", style = MaterialTheme.typography.labelLarge, color = KompisPalette.Cyan)
         }
@@ -269,7 +274,7 @@ private fun Captions(state: LiveUiState) {
 @Composable
 private fun Transcript(state: LiveUiState) {
     val listState = rememberLazyListState()
-    val count = state.messages.size + listOfNotNull(state.userDraft, state.kompisDraft, state.debug).size
+    val count = state.messages.size + listOfNotNull(state.userDraft, state.kompisDraft, state.search, state.debug).size
     LaunchedEffect(count) { if (count > 0) listState.animateScrollToItem(count - 1) }
     LazyColumn(
         state = listState,
@@ -277,9 +282,10 @@ private fun Transcript(state: LiveUiState) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(state.messages) { if (it.card != null) ToolCardView(it.card, dark = true) else ChatMessage(it.role, it.text, dark = true, info = it.info) }
+        items(state.messages) { if (it.card != null) ToolCardView(it.card, dark = true) else MessageWithSearch(it, dark = true) }
         state.userDraft?.let { item { ChatMessage(Role.User, it, dark = true, draft = true) } }
         state.kompisDraft?.let { item { ChatMessage(Role.Kompis, it, dark = true, draft = true) } }
+        state.search?.let { item { SearchResultView(it, dark = true) } }
         state.debug?.let {
             item {
                 Text(

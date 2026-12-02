@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import no.jodal.salat.NativeBridge
 
@@ -57,6 +59,15 @@ class KompisStore private constructor(private val bridge: NativeBridge) {
     fun renameConversation(id: String, title: String) = update {
         it.copy(conversations = it.conversations.map { c -> if (c.id == id) c.copy(title = title.trim()) else c })
     }
+
+    private fun month(): String = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString().take(7)
+
+    /** Hvor mange Google-søk Kompis har gjort denne måneden. */
+    val searchesThisMonth: Int get() = data.searchUsage.countIn(month())
+
+    val canSearch: Boolean get() = data.settings.webSearch && searchesThisMonth < SearchUsage.MonthlyLimit
+
+    fun countSearches(searches: Int) = update { it.copy(searchUsage = it.searchUsage.add(month(), searches)) }
 
     fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 

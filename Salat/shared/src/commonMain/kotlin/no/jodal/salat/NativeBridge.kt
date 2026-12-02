@@ -63,6 +63,9 @@ interface NativeBridge {
     /** Sender resultatene av verktøykall til Gemini, som en liste av `{id, name, response}`. */
     fun sendLiveToolResults(resultsJson: String)
 
+    /** Slår av nettsøk fra neste økt i samtalen, når grensen for måneden er nådd. */
+    fun disableLiveSearch()
+
     // Kompis: test av tale til tekst gjennom OpenRouter.
 
     /** Slår på mikrofonen, så opptak kan begynne med en gang. [listener] får lydnivået og resultatene. */
@@ -346,6 +349,9 @@ interface LiveListener {
 
     /** Gemini vil bruke verktøy. [callsJson] er en liste av `{id, name, args}`. */
     fun onToolCalls(callsJson: String) {}
+
+    /** Gemini søkte med Google. [metadataJson] er `groundingMetadata`. */
+    fun onSearch(metadataJson: String) {}
 
     /** Brukeren avbrøt, så kallene i [idsJson] (en liste av id-er) skal ikke utføres hvis de ikke har begynt. */
     fun onToolCallsCancelled(idsJson: String) {}
