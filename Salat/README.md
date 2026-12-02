@@ -24,7 +24,7 @@ Søkefeltet over samtalehistorikken søker i både titler og meldinger. Trykk p�
 
 Maskoten hilser når du åpner Kompis og når samtalen kobles til, viser tenkeprikker mens den tenker og hviler når mikrofonen er av. Trykk på figuren for små reaksjoner med sprett, hjerte og glimt. Bevegelsene bruker de eksisterende figurene; ansiktene er uendret.
 
-Kompis-innstillingene samler modellvalg for tale til tekst, språkmodell og tekst til tale, samt språk, stemme og stemmestil. For språkmodellen kan du rangere valgte leverandører eller prioritere lavest latency, lavest pris eller automatisk valg. Separate makspriser for tokens inn og ut oppgis i USD per million tokens; tomt betyr ingen grense, og 0 betyr bare gratis. Prisgrensene sendes også fra LLM-testen. Lydendepunktene hos OpenRouter støtter foreløpig ikke disse leverandør- og prisvalgene. Gemini Live-innstillingene åpnes fra knappen nederst; eksisterende motorvalg beholdes, og alle endringer lagres med «Lagre».
+Øverst i Kompis-innstillingene bytter du mellom Gemini Live og OpenRouter, og ser bare innstillingene for den du har valgt. For OpenRouter samler de modellvalg for tale til tekst, språkmodell og tekst til tale, samt språk, stemme og stemmestil. Under «Avansert» kan du for språkmodellen rangere valgte leverandører eller prioritere lavest latency, lavest pris eller automatisk valg. Separate makspriser for tokens inn og ut oppgis i USD per million tokens; tomt betyr ingen grense, og 0 betyr bare gratis. Prisgrensene sendes også fra LLM-testen. Lydendepunktene hos OpenRouter støtter foreløpig ikke disse leverandør- og prisvalgene. Alle endringer lagres med «Lagre», og et bytte gjelder fra neste samtale.
 
 
 ## Widgets

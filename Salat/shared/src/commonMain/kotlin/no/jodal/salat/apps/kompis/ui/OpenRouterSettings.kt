@@ -6,10 +6,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -18,8 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,12 +32,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 import no.jodal.salat.apps.kompis.*
+import no.jodal.salat.apps.rise.ui.SectionDivider
 import no.jodal.salat.apps.rise.ui.SettingsSection
+import no.jodal.salat.ui.pressable
 
 /** Avbrutte hentinger får ikke overskrive et nyere modell-/nøkkelvalg. */
 private suspend fun fetchCatalog(store: KompisStore, key: String, path: String): Pair<String?, String?> =
@@ -44,80 +53,135 @@ private suspend fun fetchCatalog(store: KompisStore, key: String, path: String):
         }
     }
 
+/** Modellene for ett av de tre stegene, hentet fra OpenRouter. */
+internal class Catalog(val path: String, cached: List<OpenRouterModel>) {
+    var models by mutableStateOf(cached)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var retries by mutableIntStateOf(0)
+
+    /** Nøkkelen listen sist ble hentet med. */
+    var loadedKey: String? = null
+}
+
+internal class OpenRouterCatalogs {
+    val stt = Catalog(OpenRouter.SttModelsPath, emptyList())
+    val llm = Catalog(OpenRouter.LlmModelsPath, ModelCache.llm)
+    val tts = Catalog(OpenRouter.TtsModelsPath, ModelCache.tts)
+}
+
+/** Henter modellene når [enabled], og bare på nytt når nøkkelen er endret. */
 @Composable
-internal fun OpenRouterModels(store: KompisStore, key: String, settings: KompisSettings, onChange: (KompisSettings) -> Unit) {
-    CatalogSection("1. Tale til tekst", OpenRouter.SttModelsPath, settings.sttModel, key, store,
-        onSelect = { onChange(settings.copy(sttModel = it)) },
-    ) { _ ->
-        ChoiceMenu("Språk", SttLanguage.byId(settings.sttLanguage).label,
-            SttLanguage.entries.map { it.id to it.label },
-        ) { onChange(settings.copy(sttLanguage = it)) }
-        Hint("OpenRouter velger leverandør automatisk for tale til tekst.")
-    }
-    CatalogSection("2. Språkmodell", OpenRouter.LlmModelsPath, settings.llmModel, key, store,
-        onSelect = { onChange(settings.copy(llmModel = it, llmProviders = emptyList())) },
-    ) { _ ->
-        ProviderSettings(store, key, settings, onChange)
-    }
-    CatalogSection("3. Tekst til tale", OpenRouter.TtsModelsPath, settings.ttsModel, key, store,
-        onSelect = { onChange(settings.copy(ttsModel = it)) },
-    ) { models ->
-        val voices = models.firstOrNull { it.id == settings.ttsModel }?.voices.orEmpty().sortedBy { !isNorwegianVoice(it) }
-        if (voices.isNotEmpty()) ChoiceMenu("Stemme", settings.ttsVoices[settings.ttsModel] ?: voices.first(), voices.map { it to it }) {
-            onChange(settings.copy(ttsVoices = settings.ttsVoices + (settings.ttsModel to it)))
+internal fun rememberOpenRouterCatalogs(store: KompisStore, key: String, enabled: Boolean): OpenRouterCatalogs {
+    val catalogs = remember { OpenRouterCatalogs() }
+    for (catalog in listOf(catalogs.stt, catalogs.llm, catalogs.tts)) {
+        LaunchedEffect(catalog, key.trim(), enabled, catalog.retries) {
+            catalog.loading = false
+            if (!enabled || catalog.loadedKey == key.trim()) return@LaunchedEffect
+            catalog.error = null
+            if (key.isBlank()) {
+                catalog.models = emptyList()
+                catalog.error = "Legg inn en OpenRouter-nøkkel først."
+                return@LaunchedEffect
+            }
+            catalog.loading = true
+            delay(500)
+            val (body, failure) = fetchCatalog(store, key, catalog.path)
+            val parsed = body?.let { runCatching { OpenRouter.parseModels(it) }.getOrNull() }
+            catalog.loading = false
+            if (parsed == null) {
+                catalog.models = emptyList()
+                catalog.error = failure ?: "Kunne ikke hente modeller."
+                return@LaunchedEffect
+            }
+            catalog.models = parsed
+            catalog.loadedKey = key.trim()
+            when (catalog.path) {
+                OpenRouter.LlmModelsPath -> ModelCache.llm = parsed
+                OpenRouter.TtsModelsPath -> ModelCache.tts = parsed
+            }
         }
+    }
+    return catalogs
+}
+
+@Composable
+internal fun OpenRouterModels(catalogs: OpenRouterCatalogs, settings: KompisSettings, onChange: (KompisSettings) -> Unit) {
+    var voicePicker by remember { mutableStateOf(false) }
+    SettingsSection("Modeller") {
+        ModelSetting("Tale til tekst", catalogs.stt, settings.sttModel) { onChange(settings.copy(sttModel = it)) }
+        SectionDivider()
+        ModelSetting("Språkmodell", catalogs.llm, settings.llmModel) { onChange(settings.copy(llmModel = it, llmProviders = emptyList())) }
+        SectionDivider()
+        ModelSetting("Tekst til tale", catalogs.tts, settings.ttsModel) { onChange(settings.copy(ttsModel = it)) }
+    }
+
+    val voices = catalogs.tts.models.firstOrNull { it.id == settings.ttsModel }?.voices.orEmpty().sortedBy { !isNorwegianVoice(it) }
+    val voice = settings.ttsVoices[settings.ttsModel] ?: voices.firstOrNull()
+    SettingsSection("Språk og stemme") {
+        ChoiceMenu("Du snakker", SttLanguage.byId(settings.sttLanguage).label, SttLanguage.entries.map { it.id to it.label }) {
+            onChange(settings.copy(sttLanguage = it))
+        }
+        if (voices.isNotEmpty()) {
+            SectionDivider()
+            SettingRow("Stemme", voice.orEmpty()) { voicePicker = true }
+        }
+        SectionDivider()
         OutlinedTextField(
             value = settings.ttsInstructions,
             onValueChange = { onChange(settings.copy(ttsInstructions = it)) },
             label = { Text("Stemmens stil") }, placeholder = { Text("For eksempel varm og rolig") },
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
         )
-        Hint("Stil støttes av noen stemmemodeller. OpenRouter velger leverandør automatisk for tekst til tale.")
+        Hint("Bare noen stemmemodeller bruker stilen.")
     }
-}
-
-@Composable
-private fun CatalogSection(
-    title: String, path: String, selected: String, key: String, store: KompisStore,
-    onSelect: (String) -> Unit, content: @Composable (List<OpenRouterModel>) -> Unit,
-) {
-    var models by remember { mutableStateOf(emptyList<OpenRouterModel>()) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var picker by remember { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(key.trim(), retry) {
-        models = emptyList()
-        error = null
-        loading = false
-        if (key.isBlank()) { error = "Legg inn en OpenRouter-nøkkel først."; return@LaunchedEffect }
-        loading = true
-        delay(500)
-        val (body, failure) = fetchCatalog(store, key, path)
-        val parsed = body?.let { runCatching { OpenRouter.parseModels(it) }.getOrNull() }
-        models = parsed.orEmpty()
-        error = if (parsed == null) failure ?: "Kunne ikke hente modeller." else null
-        loading = false
-        if (parsed != null) when (path) {
-            OpenRouter.LlmModelsPath -> ModelCache.llm = parsed
-            OpenRouter.TtsModelsPath -> ModelCache.tts = parsed
-        }
-    }
-    SettingsSection(title) {
-        ModelRow(models.firstOrNull { it.id == selected }?.shortName ?: selected.substringAfter('/'), selected) { picker = true }
-        content(models)
-    }
-    if (picker) ModelSheet(
-        models = models, isLoading = loading, error = error, selectedId = selected,
-        averageMillis = { null }, onRetry = { retry++ }, onSelect = { if (it != selected) onSelect(it) },
-        onDismiss = { picker = false },
+    if (voicePicker) ChoiceSheet(
+        title = "Velg stemme", options = voices, selected = voice,
+        highlight = { if (isNorwegianVoice(it)) "Norsk" else null },
+        onSelect = { onChange(settings.copy(ttsVoices = settings.ttsVoices + (settings.ttsModel to it))) },
+        onDismiss = { voicePicker = false },
     )
 }
 
 @Composable
-private fun ProviderSettings(store: KompisStore, key: String, settings: KompisSettings, onChange: (KompisSettings) -> Unit) {
+private fun ModelSetting(title: String, catalog: Catalog, selected: String, onSelect: (String) -> Unit) {
+    var picker by remember { mutableStateOf(false) }
+    SettingRow(title, catalog.models.firstOrNull { it.id == selected }?.shortName ?: selected.substringAfter('/')) { picker = true }
+    if (picker) ModelSheet(
+        models = catalog.models, isLoading = catalog.loading, error = catalog.error, selectedId = selected,
+        averageMillis = { null }, onRetry = { catalog.retries++ }, onSelect = { if (it != selected) onSelect(it) },
+        onDismiss = { picker = false },
+    )
+}
+
+/** En rad med [title] til venstre og valget til høyre. */
+@Composable
+internal fun SettingRow(title: String, value: String, icon: ImageVector = Icons.Rounded.ChevronRight, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().pressable(onClick = onClick, pressedScale = 0.98f).heightIn(min = 32.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(icon, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+internal fun ProviderSettings(store: KompisStore, key: String, settings: KompisSettings, onChange: (KompisSettings) -> Unit) {
     val routing = settings.llmRouting
-    ChoiceMenu("Velg leverandør etter", when (routing.strategy) {
+    ChoiceMenu("Leverandør", when (routing.strategy) {
         "latency" -> "Lavest latency"
         "price" -> "Lavest pris"
         "auto" -> "OpenRouter velger"
@@ -181,7 +245,7 @@ private fun ProviderSettings(store: KompisStore, key: String, settings: KompisSe
 internal fun ChoiceMenu(label: String, selected: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text("$label: $selected") }
+        SettingRow(label, selected, Icons.Rounded.UnfoldMore) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
             options.forEach { (id, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onSelect(id) }) }
         }
