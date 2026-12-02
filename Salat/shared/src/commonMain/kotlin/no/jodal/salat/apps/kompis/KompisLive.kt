@@ -3,10 +3,36 @@ package no.jodal.salat.apps.kompis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import no.jodal.salat.LiveListener
 import no.jodal.salat.NativeBridge
+import no.jodal.salat.apps.kompis.tools.KompisTool
+import no.jodal.salat.apps.kompis.tools.KompisTools
+import no.jodal.salat.apps.kompis.tools.RiseTools
+import no.jodal.salat.apps.kompis.tools.TimeTool
+import no.jodal.salat.apps.kompis.tools.ToolResult
+import no.jodal.salat.apps.kompis.tools.liveDeclarations
 import no.jodal.salat.apps.kompis.ui.LiveStatus
 import no.jodal.salat.apps.kompis.ui.LiveUiState
 
@@ -22,6 +48,8 @@ data class LiveConfig(
     val systemInstruction: String,
     /** Tidligere meldinger, når en samtale fortsettes. */
     val history: List<HistoryTurn>,
+    /** Verktøyene Gemini kan bruke, som `functionDeclarations` i JSON. */
+    val tools: String = "[]",
 )
 
 @Serializable
@@ -56,6 +84,16 @@ class KompisLive private constructor(private val store: KompisStore, private val
     private var pipeline: OpenRouterPipeline? = null
     private var messageInfo: MessageInfo? = null
 
+    private val tools by lazy {
+        KompisTools(RiseTools(bridge).all + TimeTool { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()) })
+    }
+    private val toolScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var toolJob: Job? = null
+    private val cancelledCalls = mutableSetOf<String>()
+
+    /** Verktøyene som er brukt siden forrige svar, for meldingsinfoen. */
+    private val toolRecords = mutableListOf<ToolRecord>()
+
     /** Starter en ny samtale, eller fortsetter [continuing]. */
     fun start(continuing: Conversation?) {
         if (isActive) return
@@ -70,6 +108,8 @@ class KompisLive private constructor(private val store: KompisStore, private val
         val hasKey = store.hasKeyFor(engine)
         pipeline = null
         messageInfo = null
+        toolRecords.clear()
+        cancelledCalls.clear()
         conversationId = conversation.id
         startedAtMillis = now
         turnsSinceRoll = 0
@@ -97,8 +137,9 @@ class KompisLive private constructor(private val store: KompisStore, private val
             apiKey = store.apiKey,
             model = LiveModel,
             voice = store.data.settings.voice,
-            systemInstruction = systemInstruction(store.data.settings.personality),
+            systemInstruction = systemInstruction(store.data.settings.personality, tools.all),
             history = history(conversation.messages),
+            tools = liveDeclarations(tools.all).toString(),
         )
         // En ny samtale lagres først når noe er sagt, så tomme samtaler ikke blir liggende.
         if (continuing != null) save(conversation)
@@ -107,6 +148,7 @@ class KompisLive private constructor(private val store: KompisStore, private val
 
     fun end() {
         if (!isActive) return
+        toolJob?.cancel()
         val wasPipeline = pipeline != null
         stopPipeline()
         if (!wasPipeline) bridge.stopLiveSession()
@@ -198,6 +240,49 @@ class KompisLive private constructor(private val store: KompisStore, private val
 
     override fun onInterrupted() = finishTurn()
 
+    override fun onToolCalls(callsJson: String) {
+        if (!isActive || pipeline != null) return
+        val calls = runCatching { json.parseToJsonElement(callsJson).jsonArray.map { it.jsonObject } }.getOrNull() ?: return
+        val previous = toolJob
+        toolJob = toolScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Ett kall om gangen, så to endringer i Rise ikke går i beina på hverandre.
+            previous?.join()
+            val results = calls.mapNotNull { call ->
+                val id = call["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val name = call["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (id in cancelledCalls) return@mapNotNull null
+                val args = call["args"] as? JsonObject ?: JsonObject(emptyMap())
+                val result = runTool(name, args)
+                toolRecords += ToolRecord(name, args.toString(), result.content, result.isError)
+                result.card?.let(::onToolCard)
+                buildJsonObject {
+                    put("id", id)
+                    put("name", name)
+                    putJsonObject("response") {
+                        put("content", result.content)
+                        put("isError", result.isError)
+                    }
+                }
+            }
+            if (results.isNotEmpty()) bridge.sendLiveToolResults(JsonArray(results).toString())
+        }
+    }
+
+    private suspend fun runTool(name: String, args: JsonObject): ToolResult = try {
+        val tool = tools[name] ?: throw IllegalArgumentException("Ukjent verktøy: $name")
+        // iOS kan vente på at brukeren gir tillatelse til alarmer, og samtalen skal ikke henge av det.
+        withTimeoutOrNull(ToolTimeoutMillis) { tool.execute(args) }
+            ?: ToolResult("Det tok for lang tid. Handlingen kan ha blitt lagret; undersøk gjeldende tilstand.", isError = true)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ToolResult(e.message ?: "Verktøyet feilet.", isError = true)
+    }
+
+    override fun onToolCallsCancelled(idsJson: String) {
+        runCatching { json.parseToJsonElement(idsJson).jsonArray.forEach { cancelledCalls += it.jsonPrimitive.content } }
+    }
+
     override fun onAudioRoute(name: String) {
         state = state.copy(audioRoute = name)
     }
@@ -229,6 +314,7 @@ class KompisLive private constructor(private val store: KompisStore, private val
     }
 
     override fun onError(message: String) {
+        toolJob?.cancel()
         stopPipeline()
         finishTurn()
         saveDuration()
@@ -251,7 +337,11 @@ class KompisLive private constructor(private val store: KompisStore, private val
             return
         }
         val info = if (role == Role.Kompis) {
-            messageInfo ?: if (!state.pushToTalk) MessageInfo("Gemini Live", LiveModel) else null
+            messageInfo ?: if (!state.pushToTalk) {
+                MessageInfo("Gemini Live", LiveModel, tools = toolRecords.toList()).also { toolRecords.clear() }
+            } else {
+                null
+            }
         } else null
         val message = Message(role, trimmed, store.nowMillis(), info)
         state = state.copy(messages = state.messages + message)
@@ -288,6 +378,9 @@ class KompisLive private constructor(private val store: KompisStore, private val
          */
         const val TurnsPerSession = 4
 
+        /** Må være lengre enn et vanlig kall, men kort nok til at man ikke tror samtalen har stoppet. */
+        private const val ToolTimeoutMillis = 15_000L
+
         private val historySerializer = kotlinx.serialization.builtins.ListSerializer(HistoryTurn.serializer())
 
         private fun history(messages: List<Message>): List<HistoryTurn> = messages.filter { it.text.isNotBlank() }.takeLast(MaxHistory).map {
@@ -308,10 +401,19 @@ class KompisLive private constructor(private val store: KompisStore, private val
         }
 
         /** Personligheten fra innstillingene, og reglene som alltid gjelder. */
-        fun systemInstruction(personality: String): String {
+        fun systemInstruction(personality: String, tools: List<KompisTool> = emptyList()): String {
             val who = personality.trim().takeUnless { it == OldDefaultPersonality } ?: DefaultPersonality
-            return who + "\n\n" + Rules
+            if (tools.isEmpty()) return who + "\n\n" + Rules
+            return who + "\n\n" + Rules + "\n\n" + ToolRules + "\n" + tools.joinToString("\n") { "- ${it.name}: ${it.promptHint}" }
         }
+
+        private val ToolRules = """
+            Verktøy:
+            - Du kan styre alarmer og varsler i appen Rise. Bruk verktøyene når brukeren ber om det, og ikke si at noe er gjort før resultatet bekrefter det.
+            - Finn id-en med rise_list før du endrer, skrur av eller sletter en alarm. Les aldri opp id-er.
+            - Er du usikker på klokkeslettet eller hvilken alarm brukeren mener, spør først.
+            - Før du sletter, si hvilken alarm det gjelder og vent på et tydelig ja.
+        """.trimIndent()
 
         /** Korte regler. Språket står først, fordi Gemini ellers kan bytte språk når den hører dårlig. */
         private val Rules = """

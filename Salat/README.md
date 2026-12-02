@@ -18,7 +18,9 @@ Forsiden har to deler: **Appene dine** og **Verktøy**.
 | Fornyelse | Verktøy | Viser hvor lenge det er til appen må fornyes i SideStore. Salat varsler også dagen før. |
 | Varseltest | Verktøy | Sender testvarsler og testalarmer, så du kan sjekke at varsler, alarmer og lyd virker. |
 
-I Kompis kan du holde inne på en melding og velge **Vis meldingsinfo**. Nye svar gjennom OpenRouter lagrer modell, leverandør, omtrentlig TPS, latency, tokenforbruk og LLM-kostnad når tallene finnes. Talegjenkjenning og tid til lyd vises separat. Eldre meldinger har ikke målinger, og Gemini Live viser foreløpig bare modellnavnet.
+I Kompis kan du holde inne på en melding og velge **Vis meldingsinfo**. Nye svar gjennom OpenRouter lagrer modell, leverandør, omtrentlig TPS, latency, tokenforbruk og LLM-kostnad når tallene finnes. Talegjenkjenning og tid til lyd vises separat. Eldre meldinger har ikke målinger, og Gemini Live viser foreløpig bare modellnavnet og verktøyene som ble brukt.
+
+Både Gemini Live og OpenRouter kan styre Rise: be Kompis om å liste, lage, endre, skru av eller slette alarmer. Kompis skal be om et muntlig ja før den sletter noe.
 
 Søkefeltet over samtalehistorikken søker i både titler og meldinger. Trykk på stjernen i listen eller inne i en samtale for å legge den til i favoritter. Favorittene ligger øverst og filtreres også når du søker.
 

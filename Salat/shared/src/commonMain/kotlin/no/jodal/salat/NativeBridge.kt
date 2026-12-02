@@ -60,6 +60,9 @@ interface NativeBridge {
      */
     fun rollLiveSession(historyJson: String)
 
+    /** Sender resultatene av verktøykall til Gemini, som en liste av `{id, name, response}`. */
+    fun sendLiveToolResults(resultsJson: String)
+
     // Kompis: test av tale til tekst gjennom OpenRouter.
 
     /** Slår på mikrofonen, så opptak kan begynne med en gang. [listener] får lydnivået og resultatene. */
@@ -340,4 +343,10 @@ interface LiveListener {
 
     /** En kort oppsummering av hva som skjer i tilkoblingen, for å finne feil. */
     fun onDebug(text: String)
+
+    /** Gemini vil bruke verktøy. [callsJson] er en liste av `{id, name, args}`. */
+    fun onToolCalls(callsJson: String) {}
+
+    /** Brukeren avbrøt, så kallene i [idsJson] (en liste av id-er) skal ikke utføres hvis de ikke har begynt. */
+    fun onToolCallsCancelled(idsJson: String) {}
 }

@@ -66,6 +66,8 @@ private object PreviewBridge : NativeBridge {
 
     override fun rollLiveSession(historyJson: String) = Unit
 
+    override fun sendLiveToolResults(resultsJson: String) = Unit
+
     // Kompis: later som opptaket ble til tekst etter et lite øyeblikk.
 
     private var sttListener: SttListener? = null

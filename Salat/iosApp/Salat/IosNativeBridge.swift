@@ -72,6 +72,10 @@ final class IosNativeBridge: NSObject, NativeBridge {
         LiveSession.shared.roll(historyJson: historyJson)
     }
 
+    func sendLiveToolResults(resultsJson: String) {
+        LiveSession.shared.sendToolResults(resultsJson: resultsJson)
+    }
+
     func kompisSttOpen(listener: SttListener) {
         EkkoAudio.shared.pauseForOtherAudio()
         SttRecorder.shared.open(listener: listener)

@@ -15,6 +15,8 @@ final class LiveSession {
         let voice: String
         let systemInstruction: String
         var history: [Turn]
+        /// Verktøyene, som en JSON-liste av `functionDeclarations`.
+        let tools: String
 
         struct Turn: Decodable {
             let role: String
@@ -53,6 +55,8 @@ final class LiveSession {
     private var isMuted = false
     private var resumptionHandle: String?
     private var reconnectAttempts = 0
+    /// Verktøykall Gemini venter på svar på i denne tilkoblingen.
+    private var pendingToolCalls: Set<String> = []
 
     private var pendingBuffers = 0
     private var turnCompleteWhilePlaying = false
@@ -163,6 +167,7 @@ final class LiveSession {
         watchdog?.invalidate()
         watchdog = nil
         pendingHistory = nil
+        pendingToolCalls = []
         bufferLock.lock()
         isRolling = false
         bufferedAudio = []
@@ -357,7 +362,7 @@ final class LiveSession {
 
     private func rollIfIdle() {
         guard let history = pendingHistory, isRunning, isReady, !isSpeaking, !isSendingSpeech,
-              awaitingResponseSince == nil, pendingBuffers == 0 else { return }
+              awaitingResponseSince == nil, pendingBuffers == 0, pendingToolCalls.isEmpty else { return }
         pendingHistory = nil
         config?.history = history
         // Uten håndtak starter Gemini en ny økt, og får samtalen som tekst i stedet for lyd.
@@ -398,7 +403,8 @@ final class LiveSession {
         watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             guard let self, self.isRunning, self.isReady else { return }
             self.rollIfIdle()
-            guard let since = self.awaitingResponseSince else { return }
+            // Et verktøy kan bruke litt tid, og Kotlin gir opp selv hvis det henger.
+            guard self.pendingToolCalls.isEmpty, let since = self.awaitingResponseSince else { return }
             if Date().timeIntervalSince(since) > Self.responseTimeout {
                 self.awaitingResponseSince = nil
                 self.note("fikk ikke svar, kobler til igjen")
@@ -577,6 +583,8 @@ final class LiveSession {
         connection += 1
         let current = connection
         isReady = false
+        // En ny tilkobling kjenner ikke til kallene fra den forrige.
+        pendingToolCalls = []
 
         var components = URLComponents(string: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")!
         components.queryItems = [URLQueryItem(name: "key", value: config.apiKey)]
@@ -605,6 +613,9 @@ final class LiveSession {
             ],
             "sessionResumption": resumptionHandle.map { ["handle": $0] } ?? [String: Any](),
         ]
+        if let tools = try? JSONSerialization.jsonObject(with: Data(config.tools.utf8)) as? [[String: Any]], !tools.isEmpty {
+            setup["tools"] = [["functionDeclarations": tools]]
+        }
         send(["setup": setup])
         receive(on: socket, connection: current)
     }
@@ -657,6 +668,20 @@ final class LiveSession {
             return
         }
 
+        if let calls = (message["toolCall"] as? [String: Any])?["functionCalls"] as? [[String: Any]], !calls.isEmpty {
+            handleToolCalls(calls)
+        }
+        if let ids = (message["toolCallCancellation"] as? [String: Any])?["ids"] as? [String] {
+            pendingToolCalls.subtract(ids)
+            note("verktøykall avbrutt")
+            if let text = jsonText(ids) {
+                listener?.onToolCallsCancelled(idsJson: text)
+            }
+            if pendingToolCalls.isEmpty, !isSpeaking {
+                listener?.onStatus(status: "listening")
+            }
+        }
+
         guard let content = message["serverContent"] as? [String: Any] else { return }
         // Hvor lang tid det tok fra man sluttet å snakke til svaret begynte, for diagnoselinjen.
         if waitingForFirstAudio, content["modelTurn"] != nil {
@@ -690,10 +715,46 @@ final class LiveSession {
             listener?.onTurnComplete()
             if pendingBuffers > 0 {
                 turnCompleteWhilePlaying = true
-            } else {
+            } else if isSpeaking {
                 finishSpeaking()
+            } else if pendingToolCalls.isEmpty {
+                // Gemini kan la være å si noe etter et verktøykall.
+                listener?.onStatus(status: "listening")
             }
         }
+    }
+
+    // MARK: - Verktøy
+
+    private func handleToolCalls(_ calls: [[String: Any]]) {
+        guard let text = jsonText(calls) else { return }
+        awaitingResponseSince = nil
+        pendingToolCalls.formUnion(calls.compactMap { $0["id"] as? String })
+        note("bruker \(calls.compactMap { $0["name"] as? String }.joined(separator: ", "))")
+        if !isSpeaking {
+            listener?.onStatus(status: "working")
+        }
+        listener?.onToolCalls(callsJson: text)
+    }
+
+    /// Svar på kall som er avbrutt, eller som hører til en tidligere tilkobling, sendes ikke.
+    func sendToolResults(resultsJson: String) {
+        guard isRunning,
+              let all = try? JSONSerialization.jsonObject(with: Data(resultsJson.utf8)) as? [[String: Any]] else { return }
+        let results = all.filter { ($0["id"] as? String).map(pendingToolCalls.contains) ?? false }
+        guard !results.isEmpty else { return }
+        pendingToolCalls.subtract(results.compactMap { $0["id"] as? String })
+        send(["toolResponse": ["functionResponses": results]])
+        awaitingResponseSince = Date()
+        note("verktøysvar sendt")
+        if !isSpeaking {
+            listener?.onStatus(status: "thinking")
+        }
+    }
+
+    private func jsonText(_ value: Any) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: value) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     private func connectionLost(_ socket: URLSessionWebSocketTask) {

@@ -5,6 +5,10 @@ internal object FakeBridge : NativeBridge {
     private val storage = mutableMapOf<String, String>()
     var startedWith: String? = null
     var rolledWith: String? = null
+    val liveToolResults = mutableListOf<String>()
+
+    /** Om [applyRiseSchedule] svarer med en gang, eller aldri. */
+    var answersRise = false
     var sttSentWith: String? = null
     val openRouterGets = mutableListOf<String>()
     var chatSentWith: String? = null
@@ -39,7 +43,9 @@ internal object FakeBridge : NativeBridge {
     override fun saveSecret(key: String, value: String) {
         storage["secret.$key"] = value
     }
-    override fun applyRiseSchedule(planJson: String, onResult: (String?) -> Unit) = Unit
+    override fun applyRiseSchedule(planJson: String, onResult: (String?) -> Unit) {
+        if (answersRise) onResult(null)
+    }
     override fun previewSound(sound: String) = Unit
     override fun stopSoundPreview() = Unit
     override fun startLiveSession(configJson: String, listener: LiveListener) {
@@ -49,6 +55,9 @@ internal object FakeBridge : NativeBridge {
     override fun setLiveMuted(muted: Boolean) = Unit
     override fun rollLiveSession(historyJson: String) {
         rolledWith = historyJson
+    }
+    override fun sendLiveToolResults(resultsJson: String) {
+        liveToolResults += resultsJson
     }
     override fun kompisSttOpen(listener: SttListener) {
         sttListener = listener

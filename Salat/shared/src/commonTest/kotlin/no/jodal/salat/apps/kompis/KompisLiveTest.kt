@@ -8,6 +8,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import no.jodal.salat.FakeBridge
 import no.jodal.salat.apps.kompis.ui.LiveStatus
 
@@ -73,6 +76,63 @@ class KompisLiveTest {
         live = KompisLive.get(store, bridge)
         live.end()
         bridge.startedWith = null
+        bridge.liveToolResults.clear()
+        bridge.answersRise = true
+    }
+
+    @Test
+    fun geminiGetsTheRiseToolsInItsOwnSchemaFormat() {
+        live.start(continuing = null)
+        val config = Json.decodeFromString(LiveConfig.serializer(), bridge.startedWith!!)
+        val tools = Json.parseToJsonElement(config.tools).jsonArray.map { it.jsonObject }.associateBy { it["name"]!!.jsonPrimitive.content }
+        assertEquals(setOf("rise_list", "rise_create", "rise_update", "rise_set_enabled", "rise_delete", "current_time"), tools.keys)
+        assertTrue(tools.values.all { it["behavior"]!!.jsonPrimitive.content == "BLOCKING" })
+        assertNull(tools["rise_list"]!!["parameters"], "tomme skjemaer utelates")
+        assertFalse("additionalProperties" in config.tools)
+
+        val properties = tools["rise_create"]!!["parameters"]!!.jsonObject["properties"]!!.jsonObject
+        assertEquals("STRING", properties["group"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("true", properties["group"]!!.jsonObject["nullable"]!!.jsonPrimitive.content)
+        val repeat = properties["repeat"]!!.jsonObject
+        assertEquals("OBJECT", repeat["type"]!!.jsonPrimitive.content)
+        assertEquals("STRING", repeat["properties"]!!.jsonObject["type"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        assertTrue("rise_delete" in config.systemInstruction)
+    }
+
+    @Test
+    fun geminiCanCreateAnAlarm() {
+        live.start(continuing = null)
+        live.onUserText("Vekk meg klokka sju på hverdager")
+        live.onToolCalls("""[{"id":"a","name":"rise_create","args":{"title":"Geminitest","time":"07:00","kind":"alarm","repeat":{"type":"weekly","days":[1,2,3,4,5]}}}]""")
+
+        val sent = Json.parseToJsonElement(bridge.liveToolResults.single()).jsonArray.single().jsonObject
+        assertEquals("a", sent["id"]!!.jsonPrimitive.content)
+        assertEquals("rise_create", sent["name"]!!.jsonPrimitive.content)
+        assertEquals("false", sent["response"]!!.jsonObject["isError"]!!.jsonPrimitive.content)
+        val rise = no.jodal.salat.apps.rise.RiseStore.get(bridge)
+        assertEquals(1, rise.data.alarms.count { it.title == "Geminitest" })
+
+        live.onKompisText("Da vekker jeg deg klokka sju.")
+        live.onTurnComplete()
+        val messages = store.data.conversations.single().messages
+        assertEquals(listOf("Vekk meg klokka sju på hverdager", "", "Da vekker jeg deg klokka sju."), messages.map { it.text })
+        assertEquals("Opprettet: Geminitest", messages[1].card?.title)
+        assertEquals(listOf("rise_create"), messages[2].info?.tools?.map { it.name })
+        rise.update { it.copy(alarms = it.alarms.filterNot { a -> a.title == "Geminitest" }) }
+    }
+
+    @Test
+    fun cancelledAndUnknownToolCalls() {
+        live.start(continuing = null)
+        live.onToolCallsCancelled("""["a"]""")
+        live.onToolCalls("""[{"id":"a","name":"rise_list"},{"id":"b","name":"finnes_ikke"}]""")
+        val sent = Json.parseToJsonElement(bridge.liveToolResults.single()).jsonArray.single().jsonObject
+        assertEquals("b", sent["id"]!!.jsonPrimitive.content)
+        assertEquals("true", sent["response"]!!.jsonObject["isError"]!!.jsonPrimitive.content)
+
+        live.end()
+        live.onToolCalls("""[{"id":"c","name":"rise_list"}]""")
+        assertEquals(1, bridge.liveToolResults.size, "ingen verktøy etter at samtalen er over")
     }
 
     @Test
