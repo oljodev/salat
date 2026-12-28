@@ -6,10 +6,13 @@ sealed interface EkkoLink {
 
     data class YouTube(val videoId: String, override val url: String) : EkkoLink
 
-    /** En post på X (Twitter) med video. Videoen hentes fra den samme åpne adressen som innebygde poster bruker. */
+    /**
+     * En post på X (Twitter) med video. Posten hentes fra FxTwitter, en åpen tjeneste, siden X sin
+     * egen åpne adresse for innebygde poster ikke slipper inn andre enn X selv.
+     */
     data class X(val postId: String, override val url: String) : EkkoLink {
         /** Adressen som gir posten som JSON, uten innlogging. */
-        val apiUrl: String get() = "https://cdn.syndication.twimg.com/tweet-result?id=$postId&lang=no&token=${xToken(postId)}"
+        val apiUrl: String get() = "https://api.fxtwitter.com/status/$postId"
     }
 
     /** En annen nettside, f.eks. Snapchat Spotlight. Ekko leter etter en video på siden. */
@@ -72,31 +75,6 @@ sealed interface EkkoLink {
             val parts = url.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#').split('/')
             val index = parts.indexOfFirst { it == "status" || it == "statuses" }
             return parts.getOrNull(index + 1)?.takeIf { index >= 0 && postIdPattern.matches(it) }
-        }
-
-        /**
-         * Nøkkelen den åpne adressen til X vil ha, regnet ut som i nettsidene som bygger inn poster:
-         * `(id / 1e15 * π)` skrevet med grunntall 36, uten nuller og punktum.
-         */
-        internal fun xToken(postId: String): String {
-            val value = (postId.toDoubleOrNull() ?: return "0") / 1e15 * kotlin.math.PI
-            val digits = "0123456789abcdefghijklmnopqrstuvwxyz"
-            var whole = value.toLong()
-            var fraction = value - whole
-            val out = StringBuilder()
-            if (whole == 0L) out.append('0')
-            while (whole > 0) {
-                out.insert(0, digits[(whole % 36).toInt()])
-                whole /= 36
-            }
-            out.append('.')
-            repeat(12) {
-                fraction *= 36
-                val digit = fraction.toInt()
-                out.append(digits[digit])
-                fraction -= digit
-            }
-            return out.toString().replace(Regex("0+|\\."), "")
         }
 
         internal fun hostOf(url: String): String =

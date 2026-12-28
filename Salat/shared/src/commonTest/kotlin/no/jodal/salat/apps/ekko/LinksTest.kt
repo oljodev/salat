@@ -61,14 +61,8 @@ class LinksTest {
     }
 
     @Test
-    fun xTokenMatchesWhatTheEmbedAddressAccepts() {
-        // Nøkler som den åpne adressen godtok for disse postene.
-        assertEquals("6dq1", EkkoLink.xToken("20"))
-        assertEquals("4ud5ecpecuhknlj", EkkoLink.xToken("1998078890498031979"))
-        val link = EkkoLink.parse("https://x.com/NASA/status/1998078890498031979") as EkkoLink.X
-        assertEquals(
-            "https://cdn.syndication.twimg.com/tweet-result?id=1998078890498031979&lang=no&token=4ud5ecpecuhknlj",
-            link.apiUrl,
-        )
+    fun postsFromXAreFetchedByTheirId() {
+        val link = EkkoLink.parse("https://x.com/NASA/status/1998078890498031979?s=46") as EkkoLink.X
+        assertEquals("https://api.fxtwitter.com/status/1998078890498031979", link.apiUrl)
     }
 }
