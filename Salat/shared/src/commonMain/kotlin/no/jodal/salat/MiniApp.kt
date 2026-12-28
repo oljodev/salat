@@ -8,6 +8,7 @@ import no.jodal.salat.apps.Ekko
 import no.jodal.salat.apps.Fornyelse
 import no.jodal.salat.apps.Kompis
 import no.jodal.salat.apps.Kurs
+import no.jodal.salat.apps.Life
 import no.jodal.salat.apps.Rise
 import no.jodal.salat.apps.Varseltest
 import org.jetbrains.compose.resources.DrawableResource
@@ -55,6 +56,7 @@ val miniApps = listOf(
     Ekko,
     Brems,
     Kurs,
+    Life,
     Fornyelse,
     Varseltest,
 )
