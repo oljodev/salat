@@ -10,6 +10,10 @@ struct SalatWidgets: WidgetBundle {
         NextAlarmWidget()
         KompisWidget()
         KompisControl()
+        LifeGridWidget()
+        LifePercentWidget()
+        LifeYearWidget()
+        LifeBirthdayWidget()
     }
 }
 

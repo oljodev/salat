@@ -219,6 +219,12 @@ interface NativeBridge {
      */
     fun kursNotify(noticesJson: String)
 
+    /**
+     * Erstatter varslene fra Life med [noticesJson], en liste av `LifeNotice` med klokkeslett i telefonens
+     * tidssone. En tom liste fjerner dem.
+     */
+    fun lifeNotify(noticesJson: String)
+
     /** En liten vibrasjon: `light`, `selection`, `rigid`, `success` eller `warning`. */
     fun haptic(kind: String)
 }

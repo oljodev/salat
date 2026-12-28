@@ -34,7 +34,7 @@ fun MiniAppIconImage(icon: MiniAppIcon, size: Dp, tint: Color = LocalContentColo
 
 /** «‹ Salat», for å gå tilbake til forsiden. */
 @Composable
-fun BackButton(onBack: () -> Unit, color: Color = MaterialTheme.colorScheme.primary) {
+fun BackButton(onBack: () -> Unit, color: Color = MaterialTheme.colorScheme.primary, label: String = "Salat") {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -44,6 +44,6 @@ fun BackButton(onBack: () -> Unit, color: Color = MaterialTheme.colorScheme.prim
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Icon(Icons.AutoMirrored.Rounded.ArrowBackIos, contentDescription = "Tilbake", tint = color, modifier = Modifier.size(18.dp))
-        Text("Salat", style = MaterialTheme.typography.bodyLarge, color = color)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
     }
 }

@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.EditCalendar
+import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +55,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,16 +63,14 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.sqrt
-import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.until
 import no.jodal.salat.Haptics
 import no.jodal.salat.NativeBridge
 import no.jodal.salat.apps.life.LifeSpan
+import no.jodal.salat.apps.life.LifeStore
 import no.jodal.salat.apps.life.LifeUnit
 import no.jodal.salat.apps.life.LifeYears
 import no.jodal.salat.apps.life.grouped
@@ -81,52 +82,80 @@ import no.jodal.salat.ui.SalatColors
 import no.jodal.salat.ui.pressable
 import no.jodal.salat.ui.tint
 
-private const val BirthDateKey = "life.birthDate"
+private enum class Page { Overview, Numbers, Settings, BirthDate }
 
 private val MonthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 @Composable
 fun LifeScreen(bridge: NativeBridge, onBack: () -> Unit) {
-    var birth by remember {
-        mutableStateOf(bridge.loadText(BirthDateKey)?.let { runCatching { LocalDate.parse(it) }.getOrNull() })
-    }
-    var editing by remember { mutableStateOf(false) }
-    val today = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
+    var birth by remember { mutableStateOf(LifeStore.birthDate(bridge)) }
+    var settings by remember { mutableStateOf(LifeStore.settings(bridge)) }
+    var page by remember { mutableStateOf(Page.Overview) }
+    val today = remember { LifeStore.now().date }
     val colors = MaterialTheme.colorScheme
+    val toOverview = { page = Page.Overview }
+
+    LaunchedEffect(Unit) { LifeStore.sync(bridge) }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
-        Crossfade(targetState = birth == null || editing) { picking ->
+        Crossfade(targetState = if (birth == null) Page.BirthDate else page) { shown ->
             val date = birth
-            if (picking || date == null) {
-                BirthDateScreen(
+            when {
+                shown == Page.BirthDate || date == null -> BirthDateScreen(
                     initial = date,
                     today = today,
                     onBack = onBack,
-                    onCancel = if (date != null) ({ editing = false }) else null,
+                    onCancel = if (date != null) toOverview else null,
                     onSave = {
-                        bridge.saveText(BirthDateKey, it.toString())
+                        LifeStore.saveBirthDate(bridge, it)
                         birth = it
-                        editing = false
+                        page = Page.Overview
                         Haptics.success()
                     },
                 )
-            } else {
-                OverviewScreen(date, today, onBack = onBack, onEdit = { editing = true })
+                shown == Page.Numbers -> NumbersScreen(date, today, onBack = toOverview)
+                shown == Page.Settings -> LifeSettingsScreen(
+                    settings,
+                    onChange = {
+                        settings = it
+                        LifeStore.saveSettings(bridge, it)
+                        Haptics.select()
+                    },
+                    onBack = toOverview,
+                )
+                else -> OverviewScreen(
+                    date,
+                    today,
+                    onBack = onBack,
+                    onNumbers = { page = Page.Numbers },
+                    onEdit = { page = Page.BirthDate },
+                    onSettings = { page = Page.Settings },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TopBar(onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+internal fun TopBar(onBack: () -> Unit, backLabel: String = "Salat", trailing: @Composable () -> Unit = {}) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 8.dp),
     ) {
-        BackButton(onBack)
+        BackButton(onBack, label = backLabel)
         Spacer(Modifier.weight(1f))
         trailing()
     }
+}
+
+@Composable
+private fun TopBarButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Icon(
+        icon,
+        contentDescription = description,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.pressable(onClick = onClick).padding(10.dp).size(24.dp),
+    )
 }
 
 /** Oppsettet: tre hjul for fødselsdatoen. Brukes også når datoen skal endres. */
@@ -226,7 +255,9 @@ internal fun OverviewScreen(
     birth: LocalDate,
     today: LocalDate,
     onBack: () -> Unit,
+    onNumbers: () -> Unit,
     onEdit: () -> Unit,
+    onSettings: () -> Unit,
     initialUnit: LifeUnit = LifeUnit.Years,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -234,12 +265,9 @@ internal fun OverviewScreen(
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         TopBar(onBack) {
-            Icon(
-                Icons.Rounded.EditCalendar,
-                contentDescription = "Change birth date",
-                tint = colors.primary,
-                modifier = Modifier.pressable(onClick = onEdit).padding(10.dp).size(24.dp),
-            )
+            TopBarButton(Icons.Rounded.Numbers, "Your numbers", onNumbers)
+            TopBarButton(Icons.Rounded.EditCalendar, "Change birth date", onEdit)
+            TopBarButton(Icons.Rounded.Settings, "Notification settings", onSettings)
         }
         AnimatedContent(
             targetState = unit,

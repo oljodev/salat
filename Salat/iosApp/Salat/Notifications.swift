@@ -88,6 +88,16 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     /// Erstatter varslene fra Kurs. Klokkeslettene er som `2026-11-23T21:45`, i telefonens tidssone.
     func scheduleKurs(_ json: String) {
+        // Uten lenke åpner varselet Kurs.
+        scheduleDated(json, prefix: "kurs.", defaultLink: "salat://kurs/logg")
+    }
+
+    /// Erstatter varslene fra Life, på samme format som de fra Kurs.
+    func scheduleLife(_ json: String) {
+        scheduleDated(json, prefix: "life.", defaultLink: "salat://life")
+    }
+
+    private func scheduleDated(_ json: String, prefix: String, defaultLink: String) {
         struct Notice: Decodable {
             let title: String
             let body: String
@@ -96,7 +106,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
         let notices = (try? JSONDecoder().decode([Notice].self, from: Data(json.utf8))) ?? []
         center.getPendingNotificationRequests { requests in
-            let old = requests.map(\.identifier).filter { $0.hasPrefix("kurs.") }
+            let old = requests.map(\.identifier).filter { $0.hasPrefix(prefix) }
             self.center.removePendingNotificationRequests(withIdentifiers: old)
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -108,11 +118,10 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
                 content.title = notice.title
                 content.body = notice.body
                 content.sound = .default
-                // Uten lenke åpner varselet Kurs.
-                content.userInfo = ["link": notice.link ?? "salat://kurs/logg"]
+                content.userInfo = ["link": notice.link ?? defaultLink]
                 let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-                self.center.add(UNNotificationRequest(identifier: "kurs.\(index)", content: content, trigger: trigger))
+                self.center.add(UNNotificationRequest(identifier: "\(prefix)\(index)", content: content, trigger: trigger))
             }
         }
     }

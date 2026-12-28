@@ -26,6 +26,7 @@ struct SalatApp: App {
                 BremsStoreKt.bremsSalatOpened(bridge: IosNativeBridge.shared)
                 KursStoreKt.kursSalatOpened(bridge: IosNativeBridge.shared)
                 Notifications.shared.cancelBremsNow()
+                LifeStoreKt.lifeSalatOpened(bridge: IosNativeBridge.shared)
                 // Gi widgetene lydene i Ekko, og ta en lenke fra kontrollsenteret som venter.
                 EkkoWidgetsKt.refreshEkkoWidget(bridge: IosNativeBridge.shared)
                 WidgetActions.openPendingLink()

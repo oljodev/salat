@@ -15,7 +15,7 @@ Forsiden har to deler: **Appene dine** og **Verktøy**.
 | Ekko | Appene dine | Lyder og sitater fra YouTube Shorts, Snapchat Spotlight, poster på X og videoer på telefonen. Poster på X hentes gjennom [FxTwitter](https://github.com/FxEmbed/FxEmbed). Klipp ut biten du vil ha, gi den navn og lag spillelister. Spiller med skjermen av, og kan styres fra låseskjermen. |
 | Brems | Appene dine | Mindre scrolling. En kort pause hver gang du åpner en app du vil bruke mindre, varsel etter 5 minutter, og en pause på 60 sekunder etter 10 minutter. Mål per app, f.eks. under 15 minutter Snapchat om dagen, med rekker, og statistikk for uke og måned. Harde grenser: mål kan sperre appen resten av dagen, sengetid sperrer om natta, og sperrer kan ikke skrus av mens de gjelder. Alt kan stilles inn. Bruker én automasjon i Snarveier med handlingen «Brems», som åpner Salat selv når appen må vente. Den kan også sperre appene en stund eller gi status, se oppsettet i Brems. |
 | Kurs | Appene dine | Daglig logg på under ett minutt: Sleep Score, skjermstopp før 22, analog kveld, kvalitetsskjermtid, trening og Ship & Earn. Poeng, mål om 5 av 7 dager, ukesrekke med freezes, graf, heatmap, innsikt etter hver logg, ukesrapport og milepæler. Varsler 21:45 og om morgenen, og «Holdt app-sperrer» fylles ut fra Brems. Se [planen](docs/kurs.md). |
-| Life | Appene dine | Viser hvor mange dager, uker, måneder og år du har igjen til du blir 80, med en rute for hver. Fødselsdatoen legges inn første gang og kan endres senere. |
+| Life | Appene dine | Viser hvor mange dager, uker, måneder og år du har igjen til du blir 80, med en rute for hver. Fødselsdatoen legges inn første gang og kan endres senere. Egen side med tall, og varsler om bursdag, uker, måneder, hver 100. og 1000. dag, hver 0,1 % av livet og hvor langt året har kommet, som kan skrus av ett for ett. |
 | Fornyelse | Verktøy | Viser hvor lenge det er til appen må fornyes i SideStore. Salat varsler også dagen før. |
 | Varseltest | Verktøy | Sender testvarsler og testalarmer, så du kan sjekke at varsler, alarmer og lyd virker. |
 
@@ -41,6 +41,10 @@ Widgetene ligger i én widget-utvidelse (`iosApp/SalatWidgets`), så de bare bru
 | Ekko: Lydbrett | Hjemskjermen | 4, 8 eller 12 lyder. Trykk på en lyd for å spille den uten å åpne appen. Velg lyder i Ekko med … og «Legg på lydbrettet». Er lydbrettet tomt, vises de nyeste lydene. |
 | Ekko: Favorittlyd | Låseskjermen | Spiller én lyd. Hold inne widgeten for å velge hvilken. |
 | Rise: Neste alarm | Hjemskjermen og låseskjermen | Når neste alarm ringer, og nedtelling til den. |
+| Life: Livet i ruter | Hjemskjermen | En rute for hver måned fram til 80. |
+| Life: Prosent | Hjemskjermen og låseskjermen | Hvor stor del av livet som er gått, og når neste hele prosent kommer. |
+| Life: Året | Hjemskjermen | Hvor mye av året som er gått, og dagene som er igjen. |
+| Life: Bursdag | Hjemskjermen og låseskjermen | Dager til neste bursdag, og en kake på selve dagen. |
 | Kompis: Snakk nå | Hjemskjermen, låseskjermen og kontrollsenteret | Åpner Kompis og starter en samtale med en gang. |
 
 Appen og widgetene deler data gjennom en app-gruppe. SideStore gir app-gruppen et nytt navn når den signerer appen, så Salat leser det riktige navnet fra signeringsfilen ([SharedFiles.swift](iosApp/Common/SharedFiles.swift)). Velg å beholde utvidelsene hvis SideStore spør når du installerer.

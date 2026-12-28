@@ -247,6 +247,10 @@ final class IosNativeBridge: NSObject, NativeBridge {
         Notifications.shared.scheduleKurs(noticesJson)
     }
 
+    func lifeNotify(noticesJson: String) {
+        Notifications.shared.scheduleLife(noticesJson)
+    }
+
     func haptic(kind: String) {
         switch kind {
         case "selection": UISelectionFeedbackGenerator().selectionChanged()

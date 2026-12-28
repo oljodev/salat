@@ -34,4 +34,6 @@ fun lifeSpan(birth: LocalDate, today: LocalDate, unit: LifeUnit): LifeSpan {
 }
 
 /** 29220 blir «29 220». */
-fun grouped(number: Int): String = number.toString().reversed().chunked(3).joinToString("\u00A0").reversed()
+fun grouped(number: Int): String = grouped(number.toLong())
+
+fun grouped(number: Long): String = number.toString().reversed().chunked(3).joinToString("\u00A0").reversed()

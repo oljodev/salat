@@ -45,6 +45,10 @@ enum WidgetKind {
     static let nextAlarm = "rise.next"
     static let kompis = "kompis.talk"
     static let kompisControl = "kompis.control"
+    static let lifeGrid = "life.grid"
+    static let lifePercent = "life.percent"
+    static let lifeYear = "life.year"
+    static let lifeBirthday = "life.birthday"
 }
 
 /// Lydene i Ekko, slik Kotlin skriver dem (`EkkoWidgetData`).
@@ -70,6 +74,15 @@ struct EkkoBoardSound: Codable, Identifiable {
     /// De to fargene i omslaget, som `#RRGGBB`.
     let colors: [String]
     let waveform: [Double]
+}
+
+/// Fødselsdatoen i Life, som `1998-03-20`.
+struct LifeWidgetData: Codable {
+    var birth: String
+
+    static func load() -> LifeWidgetData? {
+        SharedFiles.read("life").flatMap { try? JSONDecoder().decode(LifeWidgetData.self, from: $0) }
+    }
 }
 
 /// De neste alarmene i Rise.

@@ -194,6 +194,12 @@ internal object FakeBridge : NativeBridge {
         bremsNotices = noticesJson
     }
 
+    var lifeNotices: String? = null
+
+    override fun lifeNotify(noticesJson: String) {
+        lifeNotices = noticesJson
+    }
+
     var kursNotices: String? = null
 
     override fun kursNotify(noticesJson: String) {
