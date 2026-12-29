@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,7 +98,8 @@ fun LifeScreen(bridge: NativeBridge, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) { LifeStore.sync(bridge) }
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    // Surface, så tekst uten egen farge blir lys i mørk modus.
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
         Crossfade(targetState = if (birth == null) Page.BirthDate else page) { shown ->
             val date = birth
             when {
