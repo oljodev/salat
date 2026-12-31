@@ -1,5 +1,8 @@
 package no.jodal.salat.apps.brems.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -22,11 +26,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QuestionMark
@@ -35,10 +39,14 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,9 +57,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.datetime.TimeZone
 import no.jodal.salat.Haptics
 import no.jodal.salat.apps.brems.BremsStore
 import no.jodal.salat.apps.brems.DefaultQuotes
@@ -59,7 +72,7 @@ import no.jodal.salat.apps.brems.DefaultReasons
 import no.jodal.salat.apps.brems.bedtimeEnd
 import no.jodal.salat.apps.brems.formatClock
 import no.jodal.salat.apps.brems.formatUntil
-import kotlinx.datetime.TimeZone
+import no.jodal.salat.apps.rise.ui.WheelPicker
 import no.jodal.salat.ui.pressable
 
 private val OpenPauseSteps = listOf(0, 5, 10, 15, 20, 30, 45, 60)
@@ -67,17 +80,45 @@ private val ReminderSteps = listOf(0, 1, 2, 3, 5, 7, 10, 15, 20, 30, 45, 60)
 private val LimitSteps = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120)
 private val LimitPauseSteps = listOf(15, 30, 45, 60, 90, 120, 180, 300, 600)
 
+/** Raden på forsiden man trykket på, som innstillingene ruller til og lyser opp. */
+enum class SettingsFocus { Open, Reminder, Limit, LimitPause, Bedtime }
+
 @Composable
-fun SettingsScreen(store: BremsStore, onBack: () -> Unit) {
+fun SettingsScreen(store: BremsStore, focus: SettingsFocus?, onBack: () -> Unit) {
     val settings = store.data.settings
     // Mens en sperre gjelder, kan verken Brems eller sperrene skrus av. Ellers er de ikke harde.
     val locked = store.locked()
     val zone = TimeZone.currentSystemDefault()
     val now = store.nowMillis()
+    val scroll = rememberScrollState()
+    var focusY by remember { mutableStateOf<Float?>(null) }
+    var highlight by remember { mutableStateOf(false) }
+    val above = with(LocalDensity.current) { 140.dp.toPx() }
+    LaunchedEffect(focusY != null) {
+        val y = focusY ?: return@LaunchedEffect
+        // Vent til siden har glidd inn.
+        delay(320)
+        highlight = true
+        scroll.animateScrollTo((y - above).toInt().coerceAtLeast(0))
+        delay(900)
+        highlight = false
+    }
+    /** Merker raden for [target], så forsiden kan rulle dit. */
+    @Composable
+    fun Target(target: SettingsFocus, content: @Composable () -> Unit) {
+        val color by animateColorAsState(if (highlight && focus == target) palette.accentSoft else Color.Transparent, tween(400))
+        Box(
+            Modifier
+                .onGloballyPositioned { if (focus == target && focusY == null) focusY = it.positionInRoot().y + scroll.value }
+                .background(color),
+        ) { content() }
+    }
+    // Hvilket av klokkeslettene i sengetida som velges, `true` for «Fra».
+    var picking by remember { mutableStateOf<Boolean?>(null) }
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -97,14 +138,16 @@ fun SettingsScreen(store: BremsStore, onBack: () -> Unit) {
         val bedtime = settings.bedtime
         val bedtimeNow = bedtimeEnd(bedtime, now, zone) != null
         Card {
-            ToggleRow("Sengetid", Icons.Rounded.Bedtime, TileColors.Blue, bedtime.enabled) { on ->
-                if (!bedtimeNow) store.updateSettings { it.copy(bedtime = it.bedtime.copy(enabled = on)) }
+            Target(SettingsFocus.Bedtime) {
+                ToggleRow("Sengetid", Icons.Rounded.Bedtime, TileColors.Blue, bedtime.enabled) { on ->
+                    if (!bedtimeNow) store.updateSettings { it.copy(bedtime = it.bedtime.copy(enabled = on)) }
+                }
             }
             if (bedtime.enabled) {
                 RowDivider()
-                ClockRow("Fra", bedtime.fromMinute, enabled = !bedtimeNow) { v -> store.updateSettings { it.copy(bedtime = it.bedtime.copy(fromMinute = v)) } }
+                ClockRow("Fra", bedtime.fromMinute, enabled = !bedtimeNow) { picking = true }
                 RowDivider()
-                ClockRow("Til", bedtime.toMinute, enabled = !bedtimeNow) { v -> store.updateSettings { it.copy(bedtime = it.bedtime.copy(toMinute = v)) } }
+                ClockRow("Til", bedtime.toMinute, enabled = !bedtimeNow) { picking = false }
             }
             val until = store.data.blockUntilMillis?.takeIf { it > now }
             if (until != null) {
@@ -120,20 +163,28 @@ fun SettingsScreen(store: BremsStore, onBack: () -> Unit) {
 
         Section("Pauser og grenser")
         Card {
-            StepRow("Åpningspause", Icons.Rounded.Timer, TileColors.Indigo, settings.openPauseSeconds, OpenPauseSteps, ::seconds) { v ->
-                store.updateSettings { it.copy(openPauseSeconds = v) }
+            Target(SettingsFocus.Open) {
+                StepRow("Åpningspause", Icons.Rounded.Timer, TileColors.Indigo, settings.openPauseSeconds, OpenPauseSteps, ::seconds) { v ->
+                    store.updateSettings { it.copy(openPauseSeconds = v) }
+                }
             }
             RowDivider()
-            StepRow("Første varsel", Icons.Rounded.NotificationsActive, TileColors.Orange, settings.reminderMinutes, ReminderSteps, ::minutes) { v ->
-                store.updateSettings { it.copy(reminderMinutes = v) }
+            Target(SettingsFocus.Reminder) {
+                StepRow("Første varsel", Icons.Rounded.NotificationsActive, TileColors.Orange, settings.reminderMinutes, ReminderSteps, ::minutes) { v ->
+                    store.updateSettings { it.copy(reminderMinutes = v) }
+                }
             }
             RowDivider()
-            StepRow("Grense per økt", Icons.Rounded.HourglassBottom, TileColors.Pink, settings.limitMinutes, LimitSteps, ::minutes) { v ->
-                store.updateSettings { it.copy(limitMinutes = v) }
+            Target(SettingsFocus.Limit) {
+                StepRow("Grense per økt", Icons.Rounded.HourglassBottom, TileColors.Pink, settings.limitMinutes, LimitSteps, ::minutes) { v ->
+                    store.updateSettings { it.copy(limitMinutes = v) }
+                }
             }
             RowDivider()
-            StepRow("Grensepause", Icons.Rounded.SelfImprovement, TileColors.Teal, settings.limitPauseSeconds, LimitPauseSteps, ::seconds) { v ->
-                store.updateSettings { it.copy(limitPauseSeconds = v) }
+            Target(SettingsFocus.LimitPause) {
+                StepRow("Grensepause", Icons.Rounded.SelfImprovement, TileColors.Teal, settings.limitPauseSeconds, LimitPauseSteps, ::seconds) { v ->
+                    store.updateSettings { it.copy(limitPauseSeconds = v) }
+                }
             }
             RowDivider()
             ToggleRow("Varsle igjen etter grensen", Icons.Rounded.Repeat, TileColors.Blue, settings.nagMinutes > 0) { on ->
@@ -177,6 +228,21 @@ fun SettingsScreen(store: BremsStore, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(40.dp))
     }
+
+    picking?.let { from ->
+        val bedtime = store.data.settings.bedtime
+        TimeSheet(
+            title = if (from) "Sengetid fra" else "Sengetid til",
+            minute = if (from) bedtime.fromMinute else bedtime.toMinute,
+            onDismiss = { picking = null },
+            onSave = { v ->
+                store.updateSettings {
+                    it.copy(bedtime = if (from) it.bedtime.copy(fromMinute = v) else it.bedtime.copy(toMinute = v))
+                }
+                picking = null
+            },
+        )
+    }
 }
 
 @Composable
@@ -212,18 +278,36 @@ private fun StepRow(
     })
 }
 
-/** Et klokkeslett som kan flyttes en halvtime om gangen. */
+/** Et klokkeslett. Trykk for å velge et annet. */
 @Composable
-private fun ClockRow(title: String, minute: Int, enabled: Boolean, onChange: (Int) -> Unit) {
-    ListRow(title, Icons.Rounded.Schedule, TileColors.Gray, trailing = {
-        Stepper(
-            value = formatClock(minute),
-            onMinus = { onChange((minute - 30).mod(24 * 60)) },
-            onPlus = { onChange((minute + 30).mod(24 * 60)) },
-            canMinus = enabled,
-            canPlus = enabled,
-        )
-    })
+private fun ClockRow(title: String, minute: Int, enabled: Boolean, onClick: () -> Unit) {
+    ListRow(title, Icons.Rounded.Schedule, TileColors.Gray, value = formatClock(minute), chevron = enabled, onClick = if (enabled) onClick else null)
+}
+
+/** Hjul for timer og minutter, som i Klokke-appen. Ingenting endres før man trykker «Lagre». */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeSheet(title: String, minute: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var hour by remember { mutableStateOf(minute / 60) }
+    var min by remember { mutableStateOf(minute % 60) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // Uten dette drar arket seg ned når man ruller på hjulene.
+        sheetGesturesEnabled = false,
+        containerColor = palette.card,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = palette.text)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WheelPicker(count = 24, selected = hour, onSelected = { hour = it }, label = { it.toString().padStart(2, '0') }, modifier = Modifier.width(90.dp))
+                Text(":", style = MaterialTheme.typography.headlineLarge, color = palette.text)
+                WheelPicker(count = 60, selected = min, onSelected = { min = it }, label = { it.toString().padStart(2, '0') }, modifier = Modifier.width(90.dp))
+            }
+            PrimaryButton("Lagre", { onSave(hour * 60 + min) })
+            Spacer(Modifier.height(16.dp))
+        }
+    }
 }
 
 private fun seconds(value: Int): String = when {

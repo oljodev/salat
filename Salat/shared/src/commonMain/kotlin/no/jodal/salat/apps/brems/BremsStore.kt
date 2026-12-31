@@ -123,6 +123,11 @@ class BremsStore private constructor(private val bridge: NativeBridge) {
 
     fun stop() = update(BremsRules::stop)
 
+    /** Åpner [app], hvis vi kjenner lenken til den. */
+    fun openApp(app: String) {
+        appUrl(app)?.let(bridge::openUrl)
+    }
+
     /** Om sperreskjermen for [app] skal tilby «To minutter til». */
     fun canExtend(app: String): Boolean = data.canExtend(app, nowMillis(), TimeZone.currentSystemDefault())
 

@@ -22,6 +22,10 @@ import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,20 +66,33 @@ fun GuideScreen(bridge: NativeBridge, store: BremsStore, onBack: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         Status(store)
 
-        Section("1", "Én automasjon")
+        Spacer(Modifier.height(28.dp))
+        var simple by remember { mutableStateOf(false) }
+        Segmented(listOf("Per app (anbefalt)", "Enkel"), if (simple) 1 else 0) { simple = it == 1 }
+
+        Section("1", if (simple) "Én automasjon" else "Én automasjon per app")
         Card(padding = 20.dp) {
             Steps(
-                listOf(
+                listOfNotNull(
                     "I **Snarveier**, gå til **Automatisering** og trykk **+**.",
-                    "Velg **App**, trykk **Velg** og huk av appene, f.eks. Snapchat og TikTok.",
+                    if (simple) {
+                        "Velg **App**, trykk **Velg** og huk av appene, f.eks. Snapchat og TikTok."
+                    } else {
+                        "Velg **App**, trykk **Velg** og huk av **bare én** app, f.eks. Snapchat."
+                    },
                     "Huk av både **Er åpnet** og **Er lukket**. Velg **Kjør umiddelbart** og trykk **Neste**.",
-                    "Velg **Ny tom automatisering**, søk etter **Brems** og legg til **Brems**. Ferdig.",
+                    "Velg **Ny tom automatisering**, søk etter **Brems** og legg til **Brems**.",
+                    "Trykk på **App** i handlingen og skriv navnet, f.eks. **Snapchat**.".takeUnless { simple },
+                    "Gjør det samme for hver app du vil ha med.".takeUnless { simple },
                 ),
             )
         }
         Footnote(
-            "Det er alt. Brems finner selv ut om appen ble åpnet eller lukket, måler tiden, og åpner Salat når appen skal vente " +
-                "eller er sperret. Pauser, mål, sperrer og sengetid stilles inn her i Brems.",
+            if (simple) {
+                "Raskest, men Brems vet ikke hvilken app du åpnet. Mål for én app teller ikke, og alle appene deler «To minutter til»."
+            } else {
+                "Da får hver app sine egne mål, sin egen statistikk og sine egne to minutter. Skriv navnet likt som i målet."
+            },
         )
 
         Section("2", "Kastes ut ved grensen")
@@ -101,12 +118,10 @@ fun GuideScreen(bridge: NativeBridge, store: BremsStore, onBack: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Bullets(
                 listOf(
-                    "**Mål per app:** Snarveier sier ikke hvilken app det var, så med én automasjon gjelder målene alle appene samlet. " +
-                        "Vil du ha mål for én app, ta den ut av automasjonen, lag en egen bare for den og skriv navnet i **App**-feltet.",
                     "**Sperr:** Trykk på **Åpnet eller lukket** i handlingen og velg **Sperr** for å sperre alle appene i noen minutter. Legg den i en automasjon for et klokkeslett, " +
                         "en fokusmodus eller når du kommer på jobb. Hver app kan få to minutter til én gang, ellers kan den ikke oppheves.",
                     "**Status:** Gir **Sperret**, **Pause**, **Fri** eller **Av**, til å bruke videre i egne snarveier.",
-                    "**Gamle automasjoner:** Slett dem når den nye er laget, ellers teller Brems alt to ganger.",
+                    "**Gamle automasjoner:** Slett dem når de nye er laget, også hvis du bytter fra **Enkel** til **Per app**, ellers teller Brems alt to ganger.",
                 ),
             )
         }
@@ -136,6 +151,7 @@ private fun Section(number: String, title: String) {
 @Composable
 private fun Status(store: BremsStore) {
     val last = store.data.opens.lastOrNull()
+    val names = store.knownApps()
     Card {
         ListRow(
             title = if (last != null) "Brems hører fra Snarveier" else "Venter på Snarveier",
@@ -143,6 +159,12 @@ private fun Status(store: BremsStore) {
             iconTint = if (last != null) TileColors.Teal else TileColors.Orange,
             subtitle = if (last != null) "Sist: ${appName(last.app)} åpnet kl. ${clock(last.atMillis)}" else "Lag automasjonen, og åpne en av appene for å teste.",
         )
+        if (last != null) {
+            Footnote(
+                if (names.isEmpty()) "Ingen appnavn ennå." else "Har hørt fra: ${names.joinToString()}.",
+                Modifier.padding(bottom = 12.dp),
+            )
+        }
     }
 }
 

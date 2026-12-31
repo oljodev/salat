@@ -85,7 +85,7 @@ import no.jodal.salat.ui.pressable
 
 private sealed interface BremsDestination {
     data object Home : BremsDestination
-    data object Settings : BremsDestination
+    data class Settings(val focus: SettingsFocus? = null) : BremsDestination
     data object Guide : BremsDestination
     data object Pause : BremsDestination
     data object Stats : BremsDestination
@@ -136,7 +136,7 @@ fun BremsScreen(bridge: NativeBridge, onBack: () -> Unit) {
             ) { current ->
                 when (current) {
                     BremsDestination.Home -> Home(store, onBack = onBack, onOpen = { destination = it })
-                    BremsDestination.Settings -> SettingsScreen(store, onBack = { destination = BremsDestination.Home })
+                    is BremsDestination.Settings -> SettingsScreen(store, current.focus, onBack = { destination = BremsDestination.Home })
                     BremsDestination.Guide -> GuideScreen(bridge, store, onBack = { destination = BremsDestination.Home })
                     BremsDestination.Stats -> StatsScreen(store, onBack = { destination = BremsDestination.Home })
                     is BremsDestination.GoalEdit -> GoalScreen(store, current.id, onBack = { destination = BremsDestination.Home })
@@ -179,7 +179,7 @@ private fun Home(store: BremsStore, onBack: () -> Unit, onOpen: (BremsDestinatio
             .padding(horizontal = 16.dp),
     ) {
         NavBar("Salat", onBack) {
-            CircleIconButton(Icons.Rounded.Tune, "Innstillinger") { onOpen(BremsDestination.Settings) }
+            CircleIconButton(Icons.Rounded.Tune, "Innstillinger") { onOpen(BremsDestination.Settings()) }
         }
         Box(Modifier.padding(horizontal = 4.dp)) {
             LargeTitle("Brems", subtitle = if (data.settings.enabled) formatDay(today(now, zone)) else "Skrudd av")
@@ -190,6 +190,16 @@ private fun Home(store: BremsStore, onBack: () -> Unit, onOpen: (BremsDestinatio
                 PauseBanner("Sperret", "Til ${formatUntil(pause.untilMillis, now, zone)}", formatDuration(pause.untilMillis - now + 59_999)) { onOpen(BremsDestination.Pause) }
             } else {
                 PauseBanner("Pause pågår", "Før ${appName(pause.app)}", "${(pause.untilMillis - now + 999) / 1000} s") { onOpen(BremsDestination.Pause) }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+
+        // «To minutter til» teller ned her.
+        val extension = data.extensions.lastOrNull { now < it.untilMillis }
+        if (extension != null) {
+            val left = (extension.untilMillis - now + 999) / 1000
+            PauseBanner("To minutter til", appName(extension.app).replaceFirstChar { it.uppercase() }, "${left / 60}:${(left % 60).toString().padStart(2, '0')}") {
+                store.openApp(extension.app)
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -223,14 +233,17 @@ private fun Home(store: BremsStore, onBack: () -> Unit, onOpen: (BremsDestinatio
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 data.goals.forEach { goal ->
-                    GoalCard(data.goalStatus(goal, now, zone)) { onOpen(BremsDestination.GoalEdit(goal.id)) }
+                    val heard = goal.app.isEmpty() || store.knownApps().any { it.equals(goal.app, ignoreCase = true) }
+                    GoalCard(data.goalStatus(goal, now, zone), heard, onSetup = { onOpen(BremsDestination.Guide) }) {
+                        onOpen(BremsDestination.GoalEdit(goal.id))
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(28.dp))
-        GroupLabel("Regler", action = "Endre", onAction = { onOpen(BremsDestination.Settings) })
-        Rules(data.settings) { onOpen(BremsDestination.Settings) }
+        GroupLabel("Regler", action = "Endre", onAction = { onOpen(BremsDestination.Settings()) })
+        Rules(data.settings) { onOpen(BremsDestination.Settings(it)) }
 
         if (today.apps.any { it.first.isNotEmpty() }) {
             Spacer(Modifier.height(28.dp))
@@ -411,7 +424,7 @@ private fun SetupCard(onClick: () -> Unit) {
             IconTile(Icons.Rounded.Bolt, palette.accent, size = 40.dp)
             Column(Modifier.weight(1f)) {
                 Text("Koble til Snarveier", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                Text("Én automasjon med handlingen Brems. Tar et minutt.", style = MaterialTheme.typography.bodySmall, color = palette.textDim)
+                Text("Automasjoner med handlingen Brems. Tar et par minutter.", style = MaterialTheme.typography.bodySmall, color = palette.textDim)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -420,7 +433,7 @@ private fun SetupCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun Rules(settings: BremsSettings, onClick: () -> Unit) {
+private fun Rules(settings: BremsSettings, onClick: (SettingsFocus) -> Unit) {
     fun seconds(value: Int) = when {
         value == 0 -> "Av"
         value < 60 -> "$value s"
@@ -429,13 +442,13 @@ private fun Rules(settings: BremsSettings, onClick: () -> Unit) {
     }
     fun minutes(value: Int) = if (value == 0) "Av" else "$value min"
     Card {
-        ListRow("Åpningspause", Icons.Rounded.Timer, TileColors.Indigo, value = seconds(settings.openPauseSeconds), chevron = true, onClick = onClick)
+        ListRow("Åpningspause", Icons.Rounded.Timer, TileColors.Indigo, value = seconds(settings.openPauseSeconds), chevron = true, onClick = { onClick(SettingsFocus.Open) })
         RowDivider()
-        ListRow("Første varsel", Icons.Rounded.NotificationsActive, TileColors.Orange, value = minutes(settings.reminderMinutes), chevron = true, onClick = onClick)
+        ListRow("Første varsel", Icons.Rounded.NotificationsActive, TileColors.Orange, value = minutes(settings.reminderMinutes), chevron = true, onClick = { onClick(SettingsFocus.Reminder) })
         RowDivider()
-        ListRow("Grense per økt", Icons.Rounded.HourglassBottom, TileColors.Pink, value = minutes(settings.limitMinutes), chevron = true, onClick = onClick)
+        ListRow("Grense per økt", Icons.Rounded.HourglassBottom, TileColors.Pink, value = minutes(settings.limitMinutes), chevron = true, onClick = { onClick(SettingsFocus.Limit) })
         RowDivider()
-        ListRow("Grensepause", Icons.Rounded.SelfImprovement, TileColors.Teal, value = seconds(settings.limitPauseSeconds), chevron = true, onClick = onClick)
+        ListRow("Grensepause", Icons.Rounded.SelfImprovement, TileColors.Teal, value = seconds(settings.limitPauseSeconds), chevron = true, onClick = { onClick(SettingsFocus.LimitPause) })
         RowDivider()
         val bedtime = settings.bedtime
         ListRow(
@@ -444,7 +457,7 @@ private fun Rules(settings: BremsSettings, onClick: () -> Unit) {
             TileColors.Blue,
             value = if (bedtime.enabled) "${formatClock(bedtime.fromMinute)}–${formatClock(bedtime.toMinute)}" else "Av",
             chevron = true,
-            onClick = onClick,
+            onClick = { onClick(SettingsFocus.Bedtime) },
         )
     }
 }

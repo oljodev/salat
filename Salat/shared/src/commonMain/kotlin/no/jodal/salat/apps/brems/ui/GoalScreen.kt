@@ -63,7 +63,7 @@ private val CommonApps = listOf("Snapchat", "TikTok", "Instagram", "YouTube")
 
 /** Et mål på forsiden: hvor mye som er brukt i dag, rekka og den siste uka. */
 @Composable
-fun GoalCard(status: GoalStatus, onClick: () -> Unit) {
+fun GoalCard(status: GoalStatus, heard: Boolean, onSetup: () -> Unit, onClick: () -> Unit) {
     val goal = status.goal
     val used = status.usedTodayMillis
     val over = used - status.limitMillis
@@ -74,9 +74,22 @@ fun GoalCard(status: GoalStatus, onClick: () -> Unit) {
                 Text(goal.label, style = MaterialTheme.typography.titleMedium, color = palette.text)
                 Text("Under ${goal.minutesPerDay} min om dagen" + if (goal.hard) "  ·  hard grense" else "", style = MaterialTheme.typography.bodySmall, color = palette.textDim)
             }
-            Streak(status.streak)
+            if (heard) Streak(status.streak)
         }
         Spacer(Modifier.height(16.dp))
+        // Uten navnet fra Snarveier står målet på 0, og det ser feilaktig ut som det går bra.
+        if (!heard) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.cardHigh).pressable(onSetup).padding(14.dp)) {
+                Text("Målet teller ikke ennå", style = MaterialTheme.typography.titleSmall, color = palette.warn)
+                Text(
+                    "Brems har ikke hørt fra ${goal.app}. Skriv navnet i App-feltet i automasjonen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textDim,
+                )
+                Text("Se oppsettet", style = MaterialTheme.typography.labelLarge, color = palette.accent, modifier = Modifier.padding(top = 6.dp))
+            }
+            return@Card
+        }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(palette.cardHigh)) {
             Box(
                 Modifier

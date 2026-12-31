@@ -141,7 +141,7 @@ private fun Section(title: String) {
 
 /** Valg mellom noen få alternativer, som UISegmentedControl i iOS. */
 @Composable
-private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(10.dp)).background(palette.cardHigh).padding(2.dp),
     ) {
