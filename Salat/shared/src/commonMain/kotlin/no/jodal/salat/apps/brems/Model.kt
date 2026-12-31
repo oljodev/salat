@@ -17,13 +17,19 @@ data class BremsData(
     /** Det siste som har skjedd, så man kan se at automasjonene virker. Nyeste sist. */
     val log: List<LogEntry> = emptyList(),
     val goals: List<Goal> = emptyList(),
-    /** Alle appene er sperret til da, fordi Snarveier sa «Sperr». Kan ikke oppheves. */
+    /** Alle appene er sperret til da, fordi Snarveier sa «Sperr». Kan bare utsettes med «To minutter til». */
     val blockUntilMillis: Long? = null,
     /** Om en av appene er framme, etter det Snarveier har sagt. Brukes til å skille åpnet fra lukket. */
     val foreground: Boolean = false,
+    /** Gangene man har tatt «To minutter til» forbi en sperre. */
+    val extensions: List<Extension> = emptyList(),
     /** Når Snarveier sist sa fra om at en app ble åpnet eller lukket. */
     val lastEventMillis: Long = 0,
 )
+
+/** «To minutter til» i [app]: fri til [untilMillis], én gang så lenge sperren til [blockUntilMillis] varer. */
+@Serializable
+data class Extension(val app: String, val untilMillis: Long, val blockUntilMillis: Long)
 
 @Serializable
 data class LogEntry(val atMillis: Long, val text: String)

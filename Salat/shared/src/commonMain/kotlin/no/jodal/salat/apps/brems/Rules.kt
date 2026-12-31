@@ -21,6 +21,9 @@ object BremsRules {
     /** Så lenge man kan gå tilbake til appen uten ny pause, etter at pausen er over. */
     const val PassMillis = 2 * 60_000L
 
+    /** Så lenge «To minutter til» varer. */
+    const val ExtensionMillis = 2 * 60_000L
+
     /**
      * Sier ikke Snarveier fra om at appen ble lukket, f.eks. fordi skjermen ble låst, regnes økta
      * som ferdig etter så lang tid.
@@ -43,6 +46,9 @@ object BremsRules {
         val name = app?.trim().orEmpty()
         var d = endActive(data, now).let { it.copy(opens = it.opens + OpenEvent(name, now)) }
         if (!d.settings.enabled) return startSession(d, name, now) to Decision.Go
+
+        // «To minutter til» slipper gjennom både sperren og pausene.
+        if (d.activeExtension(name, now) != null) return startSession(resolve(d, PauseOutcome.Stopped), name, now) to Decision.Go
 
         // En hard sperre går foran alt annet, også «Fortsett» og pauser som er ferdige.
         val block = d.blockFor(name, now, zone)
@@ -108,6 +114,18 @@ object BremsRules {
         else -> now - data.lastEventMillis > MaxSessionMillis
     }
 
+    /**
+     * «To minutter til» fra sperreskjermen. Gir [data] uendret hvis appen ikke er sperret, eller allerede har
+     * brukt sjansen sin i denne sperren.
+     */
+    fun extend(data: BremsData, now: Long, zone: TimeZone): BremsData {
+        val pause = data.pauses.lastOrNull()?.takeIf { it.kind == PauseKind.Block } ?: return data
+        if (!data.canExtend(pause.app, now, zone)) return data
+        val block = data.blockFor(pause.app, now, zone) ?: return data
+        val extension = Extension(pause.app, now + ExtensionMillis, block.untilMillis)
+        return resolve(data, PauseOutcome.Continued).copy(extensions = data.extensions + extension, pass = null)
+    }
+
     /** Sperrer alle appene i [minutes] minutter. En sperre som varer lenger, beholdes. */
     fun block(data: BremsData, minutes: Int, now: Long): BremsData {
         val until = now + minutes.coerceAtLeast(0) * 60_000L
@@ -150,16 +168,43 @@ object BremsRules {
     fun secondsToLimit(data: BremsData, now: Long): Int {
         val limit = data.settings.limitMinutes * 60_000L
         val active = data.active ?: return (limit / 1000).toInt()
-        return ((active.startMillis + limit - now + 999) / 1000).toInt().coerceAtLeast(0)
+        // Med «To minutter til» er det de to minuttene Snarveier skal vente på.
+        val end = data.activeExtension(active.app, now)?.untilMillis ?: (active.startMillis + limit)
+        return ((end - now + 999) / 1000).toInt().coerceAtLeast(0)
     }
 
     /**
      * Fra Snarveier, etter at den har ventet til grensen. Er appen fortsatt åpen og over grensen, er økta over
      * og grensepausen begynner. Gir `null` hvis det ikke er noe å gjøre.
      */
-    fun limitReached(data: BremsData, now: Long, random: Random = Random): Pair<BremsData, Pause>? {
+    fun limitReached(
+        data: BremsData,
+        now: Long,
+        random: Random = Random,
+        zone: TimeZone = TimeZone.currentSystemDefault(),
+    ): Pair<BremsData, Pause>? {
         val settings = data.settings
         val active = data.active ?: return null
+        // Er «To minutter til» brukt opp mens appen er åpen, kommer sperren tilbake.
+        val extension = data.extensions.lastOrNull { it.app.equals(active.app, ignoreCase = true) }
+        if (extension != null && active.startMillis < extension.untilMillis && now >= extension.untilMillis - LimitSlackMillis) {
+            val over = maxOf(now, extension.untilMillis)
+            data.blockFor(active.app, over, zone)?.let { block ->
+                val pause = Pause(
+                    id = "p$now",
+                    app = active.app,
+                    kind = PauseKind.Block,
+                    startMillis = now,
+                    untilMillis = block.untilMillis,
+                    quote = settings.quotes.takeIf { settings.showQuote && it.isNotEmpty() }?.random(random),
+                    blockReason = block.reason,
+                )
+                val ended = endActive(resolve(data, PauseOutcome.Stopped), now)
+                // Sperren skal gjelde fra nå, også om Snarveier var noen sekunder tidlig ute.
+                val spent = ended.extensions.map { if (it == extension) it.copy(untilMillis = minOf(it.untilMillis, now)) else it }
+                return ended.copy(extensions = spent, pauses = ended.pauses + pause, pass = null, foreground = false) to pause
+            }
+        }
         if (!settings.enabled || settings.limitPauseSeconds <= 0) return null
         if (now - active.startMillis < settings.limitMinutes * 60_000L - LimitSlackMillis) return null
         val ended = endActive(resolve(data, PauseOutcome.Stopped), now)
@@ -224,6 +269,7 @@ object BremsRules {
             opens = data.opens.filter { it.atMillis >= cutoff },
             sessions = data.sessions.filter { it.endMillis >= cutoff },
             pauses = data.pauses.filter { it.startMillis >= cutoff },
+            extensions = data.extensions.filter { it.blockUntilMillis >= cutoff },
         )
     }
 

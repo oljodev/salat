@@ -3,8 +3,11 @@ package no.jodal.salat.apps.brems
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -48,6 +51,35 @@ class BlocksTest {
         val (_, third) = open(BremsRules.stop(again), "Snapchat", at(22, 20))
         assertEquals(PauseKind.Block, assertIs<Decision.Wait>(third).pause.kind)
         assertEquals(assertIs<Decision.Wait>(first).pause.untilMillis, assertIs<Decision.Wait>(third).pause.untilMillis)
+    }
+
+    @Test
+    fun twoMoreMinutesCanBeTakenOncePerAppPerBlock() {
+        val settings = BremsSettings(bedtime = Bedtime(enabled = true, fromMinute = 22 * 60, toMinute = 7 * 60))
+        val (blocked, _) = open(BremsData(settings = settings), "TikTok", at(22, 23))
+        val extended = BremsRules.extend(blocked, at(22, 23), zone)
+        assertEquals(Decision.Go, open(extended, "TikTok", at(22, 23, 1)).second)
+        assertEquals(60, BremsRules.secondsToLimit(open(extended, "TikTok", at(22, 23)).first, at(22, 23, 1)))
+
+        val (again, decision) = open(extended, "TikTok", at(22, 23, 3))
+        assertEquals(PauseKind.Block, assertIs<Decision.Wait>(decision).pause.kind)
+        assertFalse(again.canExtend("tiktok", at(22, 23, 3), zone))
+        assertEquals(again, BremsRules.extend(again, at(22, 23, 3), zone))
+
+        // En annen app har sin egen sjanse, og neste kveld får TikTok en ny.
+        val (other, _) = open(again, "Snapchat", at(22, 23, 4))
+        assertTrue(other.canExtend("Snapchat", at(22, 23, 4), zone))
+        assertTrue(again.canExtend("TikTok", at(23, 23), zone))
+    }
+
+    @Test
+    fun theBlockComesBackIfTheAppIsStillOpenAfterTwoMinutes() {
+        val settings = BremsSettings(bedtime = Bedtime(enabled = true, fromMinute = 22 * 60, toMinute = 7 * 60))
+        val (blocked, _) = open(BremsData(settings = settings), "TikTok", at(22, 23))
+        val (using, _) = open(BremsRules.extend(blocked, at(22, 23), zone), "TikTok", at(22, 23))
+        assertNull(BremsRules.limitReached(using, at(22, 23, 1), Random(1), zone))
+        val (_, pause) = assertNotNull(BremsRules.limitReached(using, at(22, 23, 2), Random(1), zone))
+        assertEquals(PauseKind.Block, pause.kind)
     }
 
     @Test

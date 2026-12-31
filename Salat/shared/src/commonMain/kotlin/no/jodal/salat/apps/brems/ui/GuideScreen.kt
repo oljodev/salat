@@ -104,7 +104,7 @@ fun GuideScreen(bridge: NativeBridge, store: BremsStore, onBack: () -> Unit) {
                     "**Mål per app:** Snarveier sier ikke hvilken app det var, så med én automasjon gjelder målene alle appene samlet. " +
                         "Vil du ha mål for én app, ta den ut av automasjonen, lag en egen bare for den og skriv navnet i **App**-feltet.",
                     "**Sperr:** Trykk på **Åpnet eller lukket** i handlingen og velg **Sperr** for å sperre alle appene i noen minutter. Legg den i en automasjon for et klokkeslett, " +
-                        "en fokusmodus eller når du kommer på jobb. Den kan ikke oppheves.",
+                        "en fokusmodus eller når du kommer på jobb. Hver app kan få to minutter til én gang, ellers kan den ikke oppheves.",
                     "**Status:** Gir **Sperret**, **Pause**, **Fri** eller **Av**, til å bruke videre i egne snarveier.",
                     "**Gamle automasjoner:** Slett dem når den nye er laget, ellers teller Brems alt to ganger.",
                 ),

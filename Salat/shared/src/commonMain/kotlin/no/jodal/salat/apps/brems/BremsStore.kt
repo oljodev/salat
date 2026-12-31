@@ -54,7 +54,7 @@ class BremsStore private constructor(private val bridge: NativeBridge) {
         }
     }
 
-    /** Sperrer alle appene i [minutes] minutter, fra Snarveier. Kan ikke oppheves. */
+    /** Sperrer alle appene i [minutes] minutter, fra Snarveier. Kan bare utsettes med «To minutter til». */
     fun block(minutes: Int) {
         val now = nowMillis()
         update { BremsRules.block(it, minutes, now) }
@@ -87,7 +87,7 @@ class BremsStore private constructor(private val bridge: NativeBridge) {
         val name = app?.trim().orEmpty()
         return when {
             !data.settings.enabled -> "Av"
-            data.blockFor(name, now, TimeZone.currentSystemDefault()) != null -> "Sperret"
+            data.activeExtension(name, now) == null && data.blockFor(name, now, TimeZone.currentSystemDefault()) != null -> "Sperret"
             currentPause()?.let { now < it.untilMillis } == true -> "Pause"
             else -> "Fri"
         }
@@ -123,6 +123,19 @@ class BremsStore private constructor(private val bridge: NativeBridge) {
 
     fun stop() = update(BremsRules::stop)
 
+    /** Om sperreskjermen for [app] skal tilby «To minutter til». */
+    fun canExtend(app: String): Boolean = data.canExtend(app, nowMillis(), TimeZone.currentSystemDefault())
+
+    /** Tar «To minutter til» og går til appen. Kjenner vi appen, åpnes den. */
+    fun extend() {
+        val app = data.pauses.lastOrNull()?.app.orEmpty()
+        val next = BremsRules.extend(data, nowMillis(), TimeZone.currentSystemDefault())
+        if (next == data) return
+        update { next }
+        log("${appName(app).replaceFirstChar { it.uppercase() }}: to minutter til")
+        appUrl(app)?.let(bridge::openUrl)
+    }
+
     fun answerWhy(why: String?) = update { BremsRules.answerWhy(it, why) }
 
     fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
@@ -137,6 +150,15 @@ class BremsStore private constructor(private val bridge: NativeBridge) {
             val zone = TimeZone.currentSystemDefault()
             val session = BremsRules.notifications(data.settings, active.app).map {
                 ScheduledNotice(it.title, it.body, active.startMillis + it.minutes * 60_000L + it.seconds * 1000L)
+            }
+            // Med «To minutter til» sier Brems fra når tiden er ute, og varsler ikke om sperrene før det.
+            val extension = data.activeExtension(active.app, now)
+            if (extension != null) {
+                val name = appName(active.app)
+                val over = listOf(ScheduledNotice("De to minuttene er over", "Lukk $name. Den er sperret.", extension.untilMillis)) +
+                    HardNagMinutes.map { ScheduledNotice("Lukk $name", "$name er sperret.", extension.untilMillis + it * 60_000L) }
+                bridge.bremsNotify(json.encodeToString(ListSerializer(ScheduledNotice.serializer()), over))
+                return
             }
             // Et varsel når dagens mål for appen nås, hvis det skjer i denne økta. En hard grense maser litt etterpå.
             val goals = data.goals.filter { it.appliesTo(active.app) }.flatMap { goal ->

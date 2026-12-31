@@ -72,7 +72,7 @@ import no.jodal.salat.apps.brems.usageToday
 import no.jodal.salat.ui.pressable
 
 /** Hvor man er etter at pausen er over. */
-private enum class PauseStep { Waiting, Stopped, GoBack }
+private enum class PauseStep { Waiting, Stopped, GoBack, GoBackExtended }
 
 /** Pusten: fire sekunder inn, fire sekunder ut. */
 private const val BreathMillis = 4_000L
@@ -152,6 +152,11 @@ fun PauseScreen(store: BremsStore, pause: Pause, onLeave: () -> Unit) {
                             store.continueToApp()
                             if (known) onLeave() else step = PauseStep.GoBack
                         },
+                        onExtend = {
+                            val known = appUrl(pause.app) != null
+                            store.extend()
+                            if (known) onLeave() else step = PauseStep.GoBackExtended
+                        },
                         onStop = {
                             store.stop()
                             step = PauseStep.Stopped
@@ -161,6 +166,11 @@ fun PauseScreen(store: BremsStore, pause: Pause, onLeave: () -> Unit) {
                     PauseStep.GoBack -> Ending(
                         "Bytt tilbake.",
                         "Sveip tilbake til ${appName(pause.app)}. Om to minutter tar Brems en ny pause.",
+                        onLeave,
+                    )
+                    PauseStep.GoBackExtended -> Ending(
+                        "To minutter.",
+                        "Sveip tilbake til ${appName(pause.app)}. Etterpå er den sperret igjen.",
                         onLeave,
                     )
                 }
@@ -184,7 +194,7 @@ private object Night {
 }
 
 @Composable
-private fun Waiting(store: BremsStore, pause: Pause, now: Long, remainingMillis: Long, onContinue: () -> Unit, onStop: () -> Unit) {
+private fun Waiting(store: BremsStore, pause: Pause, now: Long, remainingMillis: Long, onContinue: () -> Unit, onExtend: () -> Unit, onStop: () -> Unit) {
     val settings = store.data.settings
     val zone = TimeZone.currentSystemDefault()
     val done = remainingMillis == 0L
@@ -275,7 +285,11 @@ private fun Waiting(store: BremsStore, pause: Pause, now: Long, remainingMillis:
             if (blocked) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     WhiteButton("Jeg er ferdig", onStop)
-                    Text("Sperren kan ikke oppheves. Åpner du $name, kommer du hit igjen.", style = MaterialTheme.typography.bodySmall, color = Night.Faint)
+                    if (store.canExtend(pause.app)) {
+                        OutlineButton("To minutter til", onExtend)
+                    } else {
+                        Text("Sperren kan ikke oppheves. Åpner du $name, kommer du hit igjen.", style = MaterialTheme.typography.bodySmall, color = Night.Faint)
+                    }
                 }
             } else if (finished) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

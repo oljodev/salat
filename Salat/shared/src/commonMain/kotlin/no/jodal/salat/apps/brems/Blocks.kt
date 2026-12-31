@@ -29,6 +29,14 @@ fun BremsData.blockFor(app: String, now: Long, zone: TimeZone): Block? {
     return blocks.maxByOrNull { it.untilMillis }
 }
 
+/** «To minutter til» som gjelder for [app] nå, hvis noen. */
+fun BremsData.activeExtension(app: String, now: Long): Extension? =
+    extensions.lastOrNull { it.app.equals(app, ignoreCase = true) && now < it.untilMillis }
+
+/** Om [app] er sperret og ikke har brukt «To minutter til» i denne sperren. */
+fun BremsData.canExtend(app: String, now: Long, zone: TimeZone): Boolean =
+    blockFor(app, now, zone) != null && extensions.none { it.app.equals(app, ignoreCase = true) && now < it.blockUntilMillis }
+
 /** Om noen sperre gjelder nå, for noen app. Da kan ikke Brems eller sperrene skrus av. */
 fun BremsData.anyBlock(now: Long, zone: TimeZone): Boolean =
     blockFor(UnnamedApp, now, zone) != null || goals.any { it.hard && hardGoalReached(it, now, zone) }
