@@ -119,7 +119,7 @@ fun GuideScreen(bridge: NativeBridge, store: BremsStore, onBack: () -> Unit) {
             Bullets(
                 listOf(
                     "**Sperr:** Trykk på **Åpnet eller lukket** i handlingen og velg **Sperr** for å sperre alle appene i noen minutter. Legg den i en automasjon for et klokkeslett, " +
-                        "en fokusmodus eller når du kommer på jobb. Hver app kan få to minutter til én gang, ellers kan den ikke oppheves.",
+                        "en fokusmodus eller når du kommer på jobb. Hver app kan få to minutter til to ganger, med minst 5 minutter mellom. Ellers kan den ikke oppheves.",
                     "**Status:** Gir **Sperret**, **Pause**, **Fri** eller **Av**, til å bruke videre i egne snarveier.",
                     "**Gamle automasjoner:** Slett dem når de nye er laget, også hvis du bytter fra **Enkel** til **Per app**, ellers teller Brems alt to ganger.",
                 ),

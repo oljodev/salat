@@ -156,7 +156,7 @@ fun SettingsScreen(store: BremsStore, focus: SettingsFocus?, onBack: () -> Unit)
             }
         }
         Footnote(
-            "Under en sperre sender Brems deg rett hit hver gang du åpner en av appene, og det er ingen knapp for å fortsette. " +
+            "Under en sperre sender Brems deg rett hit hver gang du åpner en av appene, og det eneste unntaket er «To minutter til», to ganger per app. " +
                 "Sperrer kan ikke skrus av mens de gjelder. Mål kan også ha hard grense, og handlingen Brems i Snarveier kan sperre appene en stund." +
                 if (bedtimeNow) " Det er sengetid nå, så den kan ikke endres før kl. ${formatClock(bedtime.toMinute)}." else "",
         )

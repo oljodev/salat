@@ -33,9 +33,20 @@ fun BremsData.blockFor(app: String, now: Long, zone: TimeZone): Block? {
 fun BremsData.activeExtension(app: String, now: Long): Extension? =
     extensions.lastOrNull { it.app.equals(app, ignoreCase = true) && now < it.untilMillis }
 
-/** Om [app] er sperret og ikke har brukt «To minutter til» i denne sperren. */
+/**
+ * Hvor lenge det er til [app] kan få «To minutter til» igjen: 0 er nå, `null` er at begge gangene i denne
+ * sperren er brukt. Mellom de to må det gå en stund etter at den første er over.
+ */
+fun BremsData.extensionWait(app: String, now: Long): Long? {
+    val used = extensions.filter { it.app.equals(app, ignoreCase = true) && now < it.blockUntilMillis }
+    if (used.size >= BremsRules.ExtensionsPerBlock) return null
+    val last = used.lastOrNull() ?: return 0
+    return (last.untilMillis + BremsRules.ExtensionGapMillis - now).coerceAtLeast(0)
+}
+
+/** Om [app] er sperret og kan få «To minutter til» nå. */
 fun BremsData.canExtend(app: String, now: Long, zone: TimeZone): Boolean =
-    blockFor(app, now, zone) != null && extensions.none { it.app.equals(app, ignoreCase = true) && now < it.blockUntilMillis }
+    blockFor(app, now, zone) != null && extensionWait(app, now) == 0L
 
 /** Om noen sperre gjelder nå, for noen app. Da kan ikke Brems eller sperrene skrus av. */
 fun BremsData.anyBlock(now: Long, zone: TimeZone): Boolean =

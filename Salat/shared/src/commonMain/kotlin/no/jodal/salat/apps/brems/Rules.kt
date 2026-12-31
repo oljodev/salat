@@ -24,6 +24,12 @@ object BremsRules {
     /** Så lenge «To minutter til» varer. */
     const val ExtensionMillis = 2 * 60_000L
 
+    /** Så mange ganger hver app kan få «To minutter til» i samme sperre. */
+    const val ExtensionsPerBlock = 2
+
+    /** Minste tid fra de to første minuttene er over til man kan få to til. */
+    const val ExtensionGapMillis = 5 * 60_000L
+
     /**
      * Sier ikke Snarveier fra om at appen ble lukket, f.eks. fordi skjermen ble låst, regnes økta
      * som ferdig etter så lang tid.
@@ -115,8 +121,8 @@ object BremsRules {
     }
 
     /**
-     * «To minutter til» fra sperreskjermen. Gir [data] uendret hvis appen ikke er sperret, eller allerede har
-     * brukt sjansen sin i denne sperren.
+     * «To minutter til» fra sperreskjermen. Gir [data] uendret hvis appen ikke er sperret, har brukt opp
+     * sjansene sine i denne sperren, eller det er for kort tid siden forrige gang.
      */
     fun extend(data: BremsData, now: Long, zone: TimeZone): BremsData {
         val pause = data.pauses.lastOrNull()?.takeIf { it.kind == PauseKind.Block } ?: return data

@@ -128,9 +128,6 @@ class BremsStore private constructor(private val bridge: NativeBridge) {
         appUrl(app)?.let(bridge::openUrl)
     }
 
-    /** Om sperreskjermen for [app] skal tilby «To minutter til». */
-    fun canExtend(app: String): Boolean = data.canExtend(app, nowMillis(), TimeZone.currentSystemDefault())
-
     /** Tar «To minutter til» og går til appen. Kjenner vi appen, åpnes den. */
     fun extend() {
         val app = data.pauses.lastOrNull()?.app.orEmpty()

@@ -54,22 +54,30 @@ class BlocksTest {
     }
 
     @Test
-    fun twoMoreMinutesCanBeTakenOncePerAppPerBlock() {
+    fun twoMoreMinutesCanBeTakenTwicePerAppWithFiveMinutesBetween() {
         val settings = BremsSettings(bedtime = Bedtime(enabled = true, fromMinute = 22 * 60, toMinute = 7 * 60))
         val (blocked, _) = open(BremsData(settings = settings), "TikTok", at(22, 23))
         val extended = BremsRules.extend(blocked, at(22, 23), zone)
         assertEquals(Decision.Go, open(extended, "TikTok", at(22, 23, 1)).second)
         assertEquals(60, BremsRules.secondsToLimit(open(extended, "TikTok", at(22, 23)).first, at(22, 23, 1)))
 
-        val (again, decision) = open(extended, "TikTok", at(22, 23, 3))
+        // De to første minuttene er over 23:02, så neste gang er tidligst 23:07.
+        val (again, decision) = open(extended, "TikTok", at(22, 23, 6))
         assertEquals(PauseKind.Block, assertIs<Decision.Wait>(decision).pause.kind)
-        assertFalse(again.canExtend("tiktok", at(22, 23, 3), zone))
-        assertEquals(again, BremsRules.extend(again, at(22, 23, 3), zone))
+        assertFalse(again.canExtend("tiktok", at(22, 23, 6), zone))
+        assertEquals(again, BremsRules.extend(again, at(22, 23, 6), zone))
+        assertTrue(again.canExtend("tiktok", at(22, 23, 7), zone))
 
-        // En annen app har sin egen sjanse, og neste kveld får TikTok en ny.
-        val (other, _) = open(again, "Snapchat", at(22, 23, 4))
-        assertTrue(other.canExtend("Snapchat", at(22, 23, 4), zone))
-        assertTrue(again.canExtend("TikTok", at(23, 23), zone))
+        val twice = BremsRules.extend(again, at(22, 23, 7), zone)
+        assertEquals(Decision.Go, open(twice, "TikTok", at(22, 23, 8)).second)
+        val (spent, _) = open(twice, "TikTok", at(22, 23, 30))
+        assertNull(spent.extensionWait("TikTok", at(22, 23, 30)))
+        assertEquals(spent, BremsRules.extend(spent, at(22, 23, 30), zone))
+
+        // En annen app har sine egne sjanser, og neste kveld får TikTok nye.
+        val (other, _) = open(spent, "Snapchat", at(22, 23, 31))
+        assertTrue(other.canExtend("Snapchat", at(22, 23, 31), zone))
+        assertTrue(spent.canExtend("TikTok", at(23, 23), zone))
     }
 
     @Test

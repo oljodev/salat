@@ -27,7 +27,7 @@ data class BremsData(
     val lastEventMillis: Long = 0,
 )
 
-/** «To minutter til» i [app]: fri til [untilMillis], én gang så lenge sperren til [blockUntilMillis] varer. */
+/** «To minutter til» i [app]: fri til [untilMillis]. Teller så lenge sperren til [blockUntilMillis] varer. */
 @Serializable
 data class Extension(val app: String, val untilMillis: Long, val blockUntilMillis: Long)
 

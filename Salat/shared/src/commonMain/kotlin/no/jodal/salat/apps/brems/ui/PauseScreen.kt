@@ -61,6 +61,7 @@ import no.jodal.salat.apps.brems.BlockReason
 import no.jodal.salat.apps.brems.PauseKind
 import no.jodal.salat.apps.brems.appliesTo
 import no.jodal.salat.apps.brems.describeBlock
+import no.jodal.salat.apps.brems.extensionWait
 import no.jodal.salat.apps.brems.appName
 import no.jodal.salat.apps.brems.appUrl
 import no.jodal.salat.apps.brems.formatDuration
@@ -285,10 +286,20 @@ private fun Waiting(store: BremsStore, pause: Pause, now: Long, remainingMillis:
             if (blocked) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     WhiteButton("Jeg er ferdig", onStop)
-                    if (store.canExtend(pause.app)) {
+                    // Regnes ut med [now], så knappen kommer av seg selv når ventetiden er over.
+                    val wait = store.data.extensionWait(pause.app, now)
+                    if (wait == 0L) {
                         OutlineButton("To minutter til", onExtend)
                     } else {
-                        Text("Sperren kan ikke oppheves. Åpner du $name, kommer du hit igjen.", style = MaterialTheme.typography.bodySmall, color = Night.Faint)
+                        Text(
+                            if (wait != null) {
+                                "Du kan få to minutter til om ${blockLeft(wait)}."
+                            } else {
+                                "Sperren kan ikke oppheves. Åpner du $name, kommer du hit igjen."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Night.Faint,
+                        )
                     }
                 }
             } else if (finished) {
