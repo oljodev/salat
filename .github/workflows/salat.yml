@@ -37,11 +37,15 @@ jobs:
         working-directory: Salat
     env:
       # Hvert bygg får et nytt versjonsnummer, så SideStore ser at det finnes en oppdatering.
-      VERSION: 0.1.${{ github.run_number }}
       BUILD_NUMBER: ${{ github.run_number }}
       KOTLIN_FRAMEWORK_BUILD_TYPE: ${{ inputs.release && 'Release' || 'Debug' }}
     steps:
       - uses: actions/checkout@v7
+
+      # 0.2.0 var kjøring nummer 100. Øk minor-versjonen ved å bytte ut begge tallene.
+      - name: Set version
+        working-directory: .
+        run: echo "VERSION=0.2.$((GITHUB_RUN_NUMBER - 100))" >> "$GITHUB_ENV"
 
       - name: Check OpenRouter retry handling
         working-directory: .

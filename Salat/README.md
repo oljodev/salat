@@ -43,7 +43,7 @@ Widgetene ligger i én widget-utvidelse (`iosApp/SalatWidgets`), så de bare bru
 | Rise: Neste alarm | Hjemskjermen og låseskjermen | Når neste alarm ringer, og nedtelling til den. |
 | Life: Livet i ruter | Hjemskjermen | En rute for hver måned fram til 80. |
 | Life: Prosent | Hjemskjermen og låseskjermen | Hvor stor del av livet som er gått, og når neste hele prosent kommer. |
-| Life: Året | Hjemskjermen | Hvor mye av året som er gått, og dagene som er igjen. |
+| Life: Året | Hjemskjermen | Hvor mye av året som er gått, med to desimaler og oppdatert hver time, og dagene som er igjen. |
 | Life: Bursdag | Hjemskjermen og låseskjermen | Dager til neste bursdag, og en kake på selve dagen. |
 | Kompis: Snakk nå | Hjemskjermen, låseskjermen og kontrollsenteret | Åpner Kompis og starter en samtale med en gang. |
 

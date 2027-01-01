@@ -15,6 +15,8 @@ private enum LifeStyle {
 struct LifeDay {
     let birth: Date
     let today: Date
+    /// Klokkeslettet tallene gjelder for. Bare året regnes finere enn hele dager.
+    var now = Date.now
 
     private static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -47,7 +49,10 @@ struct LifeDay {
     private var yearStart: Date { Self.calendar.date(from: DateComponents(year: year, month: 1, day: 1)) ?? today }
     private var yearEnd: Date { adding(.year, 1, to: yearStart) }
 
-    var yearFraction: Double { Double(days(yearStart, today)) / Double(max(1, days(yearStart, yearEnd))) }
+    var yearFraction: Double {
+        min(1, max(0, now.timeIntervalSince(yearStart) / max(1, yearEnd.timeIntervalSince(yearStart))))
+    }
+    var yearPercentText: String { String(format: "%.2f%%", yearFraction * 100) }
     var daysLeftInYear: Int { days(today, yearEnd) }
 
     /// Alderen man fyller neste gang, i dag medregnet.
@@ -68,6 +73,8 @@ struct LifeDay {
 
     static func startOfDay(_ date: Date) -> Date { calendar.startOfDay(for: date) }
 
+    static func startOfHour(_ date: Date) -> Date { calendar.dateInterval(of: .hour, for: date)?.start ?? date }
+
     static func day(after start: Date, _ offset: Int) -> Date {
         calendar.date(byAdding: .day, value: offset, to: start) ?? start
     }
@@ -86,6 +93,9 @@ struct LifeEntry: TimelineEntry {
 }
 
 struct LifeProvider: TimelineProvider {
+    /// Én oppføring i timen i stedet for én om dagen.
+    var hourly = false
+
     private var sample: LifeEntry {
         let today = LifeDay.startOfDay(.now)
         return LifeEntry(date: .now, day: LifeDay(birth: LifeDay.date("1998-03-20") ?? today, today: today))
@@ -104,12 +114,17 @@ struct LifeProvider: TimelineProvider {
     }
 
     /// Én oppføring for hver dag to uker fram, så tallene skifter ved midnatt.
+    /// Med `hourly` blir det én for hver time tre dager fram.
     func getTimeline(in context: Context, completion: @escaping (Timeline<LifeEntry>) -> Void) {
         let start = LifeDay.startOfDay(.now)
         let birth = birth
-        let entries = (0..<14).map { offset -> LifeEntry in
-            let today = LifeDay.day(after: start, offset)
-            return LifeEntry(date: today, day: birth.map { LifeDay(birth: $0, today: today) })
+        let hour = LifeDay.startOfHour(.now)
+        let dates = hourly
+            ? (0..<72).map { hour.addingTimeInterval(Double($0) * 3600) }
+            : (0..<14).map { LifeDay.day(after: start, $0) }
+        let entries = dates.map { date -> LifeEntry in
+            let today = LifeDay.startOfDay(date)
+            return LifeEntry(date: date, day: birth.map { LifeDay(birth: $0, today: today, now: date) })
         }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
@@ -275,8 +290,10 @@ private struct LifeYearView: View {
                 .font(.system(size: 13, weight: .bold))
                 .opacity(0.7)
             Spacer(minLength: 0)
-            Text("\(Int(day.yearFraction * 100))%")
-                .font(.system(size: 42, weight: .bold, design: .rounded))
+            Text(day.yearPercentText)
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             ProgressView(value: day.yearFraction)
                 .tint(LifeStyle.now)
             Text("\(day.daysLeftInYear) days left")
@@ -289,7 +306,7 @@ private struct LifeYearView: View {
 
 struct LifeYearWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: WidgetKind.lifeYear, provider: LifeProvider()) { entry in
+        StaticConfiguration(kind: WidgetKind.lifeYear, provider: LifeProvider(hourly: true)) { entry in
             LifeContainer(entry: entry) { LifeYearView(day: $0) }
         }
         .configurationDisplayName("Life: This year")
